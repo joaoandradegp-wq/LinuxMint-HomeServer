@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 | Version | Architecture | Release | Download |
 |----------|-------------|---------|----------|
 | Linux Mint 22.3 XFCE | **64-bit (x64)** | **v2.3** | <a href="https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh"><b>Click here</b></a> |
-| Server Panel + Server Monitor API | **Python 3** | **v1.3** | <a href="https://github.com/joaoandradegp-wq/LinuxMint-HomeServer/tree/main/SERVER_PANEL"><b>Click here</b></a> |
+| Server Panel + Server Monitor API | **Python 3** | **v1.4** | <a href="https://github.com/joaoandradegp-wq/LinuxMint-HomeServer/tree/main/SERVER_PANEL"><b>Click here</b></a> |
 
 ---
 
@@ -313,6 +313,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Configure Conky disks</li>
 
 <li>Manage FileBrowser service</li>
+
+<li>Enable/Disable Tailscale Funnel</li>
 
 <li>Install and manage Server Monitor</li>
 

@@ -3,6 +3,7 @@ from tkinter import ttk, messagebox
 
 from pathlib import Path
 
+import json
 import subprocess
 import re
 import socket
@@ -58,6 +59,7 @@ min protocol = SMB2
 """
 
 FILEBROWSER_SERVICE = "filebrowser"
+FILEBROWSER_PORT = 8080
 MONITOR_SERVICE = "monitor"
 MONITOR_PORT = 8181
 
@@ -927,6 +929,8 @@ def build_filebrowser_tab(parent):
     lbl_fb_status = status_badge(content)
     lbl_fb_status.pack(anchor="w", pady=(6, 0))
 
+    build_funnel_section(content)
+
     ttk.Button(toolbar, text="Refresh Status", command=refresh_filebrowser_status).pack(side="left")
 
     btn_fb_stop = ttk.Button(toolbar, text="Stop", command=stop_filebrowser)
@@ -934,6 +938,88 @@ def build_filebrowser_tab(parent):
 
     btn_fb_start = ttk.Button(toolbar, text="Start", command=start_filebrowser)
     btn_fb_start.pack(side="left")
+
+
+def build_funnel_section(content):
+
+    global lbl_funnel_status, en_funnel_url, btn_funnel_on, btn_funnel_off
+
+    ttk.Label(content, text="Internet Access (Tailscale Funnel)").pack(anchor="w", pady=(20, 0))
+
+    lbl_funnel_status = status_badge(content)
+    lbl_funnel_status.pack(anchor="w", pady=(6, 6))
+
+    en_funnel_url = ttk.Entry(content, state="readonly")
+    en_funnel_url.pack(fill="x")
+
+    buttons = ttk.Frame(content)
+    buttons.pack(anchor="w", pady=(10, 0))
+
+    btn_funnel_on = ttk.Button(buttons, text="Enable Funnel", command=enable_funnel)
+    btn_funnel_on.pack(side="left")
+
+    btn_funnel_off = ttk.Button(buttons, text="Disable Funnel", command=disable_funnel)
+    btn_funnel_off.pack(side="left", padx=5)
+
+
+def funnel_url():
+    """Public URL if the Funnel is on for FileBrowser's port, else empty."""
+
+    try:
+        result = subprocess.run(
+            ["tailscale", "funnel", "status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+        data = json.loads(result.stdout or "{}")
+
+        for host, public in (data.get("AllowFunnel") or {}).items():
+            handlers = data.get("Web", {}).get(host, {}).get("Handlers", {})
+
+            for handler in handlers.values():
+                if public and handler.get("Proxy", "").endswith(f":{FILEBROWSER_PORT}"):
+                    return "https://" + host.replace(":443", "")
+
+    except Exception:
+        pass
+
+    return ""
+
+
+def refresh_funnel_status():
+
+    url = funnel_url()
+
+    set_status_badge(lbl_funnel_status, bool(url))
+
+    en_funnel_url.config(state="normal")
+    en_funnel_url.delete(0, "end")
+    en_funnel_url.insert(0, url)
+    en_funnel_url.config(state="readonly")
+
+    btn_funnel_on.state(["disabled" if url else "!disabled"])
+    btn_funnel_off.state(["!disabled" if url else "disabled"])
+
+
+def set_funnel(args):
+
+    ok, msg = run_sudo(["tailscale", "funnel"] + args)
+
+    if not ok:
+        messagebox.showerror("Error", f"Failed to change Funnel:\n{msg}")
+
+    refresh_funnel_status()
+
+
+def enable_funnel():
+
+    set_funnel(["--bg", str(FILEBROWSER_PORT)])
+
+
+def disable_funnel():
+
+    set_funnel(["--https=443", "off"])
 
 
 def load_filebrowser():
@@ -958,6 +1044,7 @@ def refresh_filebrowser_status():
     active = service_is_active(FILEBROWSER_SERVICE)
 
     set_status_badge(lbl_fb_status, active)
+    refresh_funnel_status()
 
     if active:
         btn_fb_start.state(["disabled"])

@@ -105,8 +105,10 @@ The application also provides automatic installation and basic recovery of the S
 <li>Display service status</li>
 <li>Start FileBrowser</li>
 <li>Stop FileBrowser</li>
-<li>Refresh service status</li>
+<li>Refresh service and Funnel status</li>
 <li>Automatically enable or disable Start/Stop controls according to the service state</li>
+<li>Enable or disable public internet access through Tailscale Funnel</li>
+<li>Display Funnel status (ONLINE/OFFLINE) and the public HTTPS URL</li>
 </ul>
 
 <p><b>Service:</b></p>
@@ -116,6 +118,15 @@ The application also provides automatic installation and basic recovery of the S
 <p><b>Root path:</b></p>
 
 <p>Read from the FileBrowser systemd unit using its <code>-r</code> parameter.</p>
+
+<p><b>Internet access (Tailscale Funnel):</b></p>
+
+<pre><code>sudo tailscale funnel --bg 8080
+sudo tailscale funnel --https=443 off</code></pre>
+
+<p>Requires Tailscale with Funnel allowed on the tailnet. Visitors do not need Tailscale installed.</p>
+
+<p>⚠️ While Funnel is enabled, the FileBrowser login page is publicly reachable, so use a strong password.</p>
 
 </td>
 

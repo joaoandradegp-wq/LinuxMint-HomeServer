@@ -19,13 +19,14 @@ It provides a simple Tkinter interface for managing Samba shares, Conky disk mon
 
 The <b>Server Panel</b> provides a graphical interface for managing common services and configuration files on a lightweight Linux home server.
 
-The application contains four main management areas:
+The application contains five main management areas:
 
 <ul>
 <li>📁 Samba Shares</li>
 <li>📊 Conky Disks</li>
 <li>🌐 FileBrowser</li>
 <li>📡 Server Monitor</li>
+<li>⛓️ Tailscale VPN</li>
 </ul>
 
 The graphical interface is built with <b>Python and Tkinter</b>.

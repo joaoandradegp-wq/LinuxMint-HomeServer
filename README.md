@@ -306,6 +306,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 
 <li>📡 Server Monitor</li>
 
+<li>⛓️ Tailscale VPN</li>
+
 </ul>
 
 <li>Create/Edit/Delete Samba shares</li>

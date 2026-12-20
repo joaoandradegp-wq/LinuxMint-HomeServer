@@ -64,6 +64,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Starts on boot and works with Windows, Linux and mobile devices</li>
 </ul>
 
+<br>
+
 </td>
 
 <td width="50%" valign="top">
@@ -76,6 +78,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Optional Tailscale Funnel to publish FileBrowser (asked during install, disabled by default)</li>
 <li>Funnel can be changed later from the Server Panel</li>
 </ul>
+
+<br>
 
 </td>
 
@@ -93,6 +97,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Full remote desktop control</li>
 </ul>
 
+<br>
+
 </td>
 
 <td width="50%" valign="top">
@@ -107,6 +113,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 </ul>
 
 <pre><code>http://SERVER_IP:8080</code></pre>
+
+<br>
 
 </td>
 
@@ -126,6 +134,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Journal kept in RAM (50 MB limit) to reduce disk writes</li>
 </ul>
 
+<br>
+
 </td>
 
 <td width="50%" valign="top">
@@ -139,6 +149,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li><code>noatime</code> and <code>nodiratime</code></li>
 <li>Persistent through systemd and udev</li>
 </ul>
+
+<br>
 
 </td>
 
@@ -158,6 +170,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Auto-starts as a lightweight desktop overlay</li>
 </ul>
 
+<br>
+
 </td>
 
 <td width="50%" valign="top">
@@ -171,6 +185,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 </ul>
 
 <pre><code>http://SERVER_NAME:8181/api/monitor</code></pre>
+
+<br>
 
 </td>
 
@@ -188,6 +204,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>In update mode, the listening ports are shown and the rules are only applied after your confirmation</li>
 </ul>
 
+<br>
+
 </td>
 
 <td width="50%" valign="top">
@@ -201,6 +219,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Optionally applies the firewall and recompiles the Server Panel</li>
 <li>Backs up changed configs to <code>~/homeserver-backup-DATE_TIME</code></li>
 </ul>
+
+<br>
 
 </td>
 
@@ -219,6 +239,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Tabs: Samba Shares, Conky, FileBrowser, Tailscale Funnel and Server Monitor</li>
 </ul>
 
+<br>
+
 </td>
 
 <td width="50%" valign="top">
@@ -233,6 +255,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <li>Log saved to <code>~/homeserver-setup-DATE_TIME.log</code>, plus a validation report</li>
 </ul>
 
+<br>
+
 </td>
 
 </tr>
@@ -243,7 +267,13 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 
 ## 🎯 Target Use Cases
 
-Old laptops and desktops · Home NAS / file server · Personal cloud storage · Remote access node · Low-power always-on machine
+<ul>
+<li>Old laptops and desktops</li>
+<li>Home NAS / file server</li>
+<li>Personal cloud storage</li>
+<li>Remote access node</li>
+<li>Low-power always-on machine</li>
+</ul>
 
 ---
 

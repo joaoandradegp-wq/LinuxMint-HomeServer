@@ -157,7 +157,7 @@ The application also provides automatic installation and basic recovery of the S
 <p><i>Click a section below to expand it.</i></p>
 
 <details>
-<summary><h3>📋 Configuration Files</h2></summary>
+<summary><h2>📋 Configuration Files</h2></summary>
 
 The Control Panel interacts with the following main files:
 
@@ -208,7 +208,7 @@ The Control Panel interacts with the following main files:
 </details>
 
 <details>
-<summary><h3>📡 Server Monitor</h2></summary>
+<summary><h2>📡 Server Monitor</h2></summary>
 
 The <b>Server Monitor</b> is installed and managed from its own tab.
 
@@ -235,7 +235,7 @@ The <b>Server Monitor</b> is installed and managed from its own tab.
 </details>
 
 <details>
-<summary><h3>⛓️ Tailscale Funnel Routes</h2></summary>
+<summary><h2>⛓️ Tailscale Funnel Routes</h2></summary>
 
 Funnel publishes local services on the public HTTPS address of the server. The port never appears in the public URL: it is only used in the <b>destination</b>.
 
@@ -289,7 +289,7 @@ How routes work:
 </details>
 
 <details>
-<summary><h3>📊 Monitoring API</h2></summary>
+<summary><h2>📊 Monitoring API</h2></summary>
 
 The Server Monitor exposes a plain-text endpoint:
 
@@ -310,7 +310,7 @@ The exact values depend on the hardware, network configuration and services runn
 </details>
 
 <details>
-<summary><h3>📈 Available Metrics</h2></summary>
+<summary><h2>📈 Available Metrics</h2></summary>
 
 <table>
 
@@ -449,7 +449,7 @@ The exact values depend on the hardware, network configuration and services runn
 </details>
 
 <details>
-<summary><h3><img width="32" alt="image" src="https://github.com/user-attachments/assets/051f3e0d-6c82-4089-9f54-f597b60108d3" /> QuakeWorld Monitoring</h2></summary>
+<summary><h2><img width="32" alt="image" src="https://github.com/user-attachments/assets/051f3e0d-6c82-4089-9f54-f597b60108d3" /> QuakeWorld Monitoring</h2></summary>
 
 The <b>Server Monitor</b> can detect the QuakeWorld Server process running on the system.
 
@@ -481,7 +481,7 @@ For server administration, configuration, start and stop controls, use the dedic
 </details>
 
 <details>
-<summary><h3>🏗️ Architecture</h2></summary>
+<summary><h2>🏗️ Architecture</h2></summary>
 
 <pre><code>                         Linux Home Server
                                 │

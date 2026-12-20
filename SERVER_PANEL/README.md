@@ -152,11 +152,65 @@ The application also provides automatic installation and basic recovery of the S
 
 </tr>
 
+</table>
+
+<p><i>Click a section below to expand it.</i></p>
+
+<details>
+<summary><h2>📋 Configuration Files</h2></summary>
+
+The Control Panel interacts with the following main files:
+
+<table>
+
 <tr>
+<td><b>Samba</b></td>
+<td><code>/etc/samba/smb.conf</code></td>
+</tr>
 
-<td colspan="2" valign="top">
+<tr>
+<td><b>Conky</b></td>
+<td><code>~/.conkyrc</code></td>
+</tr>
 
-<h3>📡 Server Monitor</h3>
+<tr>
+<td><b>FileBrowser</b></td>
+<td><code>/etc/systemd/system/filebrowser.service</code></td>
+</tr>
+
+<tr>
+<td><b>Tailscale Funnel</b></td>
+<td>Managed through the <code>tailscale</code> CLI (no file edited by the panel)</td>
+</tr>
+
+<tr>
+<td><b>Monitor API</b></td>
+<td><code>~/Monitor/api.py</code></td>
+</tr>
+
+<tr>
+<td><b>Monitor Web</b></td>
+<td><code>~/Monitor/web/</code></td>
+</tr>
+
+<tr>
+<td><b>Monitor Launcher</b></td>
+<td><code>~/Monitor/web.bat</code></td>
+</tr>
+
+<tr>
+<td><b>Monitor Service</b></td>
+<td><code>/etc/systemd/system/monitor.service</code></td>
+</tr>
+
+</table>
+
+</details>
+
+<details>
+<summary><h2>📡 Server Monitor</h2></summary>
+
+The <b>Server Monitor</b> is installed and managed from its own tab.
 
 <ul>
 <li>Install the monitoring environment automatically</li>
@@ -174,19 +228,14 @@ The application also provides automatic installation and basic recovery of the S
 <li>Display server uptime</li>
 </ul>
 
-<p><b>API:</b></p>
+<b>API:</b>
 
 <pre><code>http://SERVER_NAME:8181/api/monitor</code></pre>
 
-</td>
+</details>
 
-</tr>
-
-</table>
-
----
-
-## ⛓️ Tailscale Funnel Routes
+<details>
+<summary><h2>⛓️ Tailscale Funnel Routes</h2></summary>
 
 Funnel publishes local services on the public HTTPS address of the server. The port never appears in the public URL: it is only used in the <b>destination</b>.
 
@@ -237,59 +286,10 @@ How routes work:
 <li>A page served through Funnel should call the API with a relative path (<code>/api/monitor</code>), which works both inside and outside the local network.</li>
 </ul>
 
----
+</details>
 
-## 📋 Configuration Files
-
-The Control Panel interacts with the following main files:
-
-<table>
-
-<tr>
-<td><b>Samba</b></td>
-<td><code>/etc/samba/smb.conf</code></td>
-</tr>
-
-<tr>
-<td><b>Conky</b></td>
-<td><code>~/.conkyrc</code></td>
-</tr>
-
-<tr>
-<td><b>FileBrowser</b></td>
-<td><code>/etc/systemd/system/filebrowser.service</code></td>
-</tr>
-
-<tr>
-<td><b>Tailscale Funnel</b></td>
-<td>Managed through the <code>tailscale</code> CLI (no file edited by the panel)</td>
-</tr>
-
-<tr>
-<td><b>Monitor API</b></td>
-<td><code>~/Monitor/api.py</code></td>
-</tr>
-
-<tr>
-<td><b>Monitor Web</b></td>
-<td><code>~/Monitor/web/</code></td>
-</tr>
-
-<tr>
-<td><b>Monitor Launcher</b></td>
-<td><code>~/Monitor/web.bat</code></td>
-</tr>
-
-<tr>
-<td><b>Monitor Service</b></td>
-<td><code>/etc/systemd/system/monitor.service</code></td>
-</tr>
-
-</table>
-
----
-
-## 📊 Monitoring API
+<details>
+<summary><h2>📊 Monitoring API</h2></summary>
 
 The Server Monitor exposes a plain-text endpoint:
 
@@ -307,9 +307,10 @@ format.
 
 The exact values depend on the hardware, network configuration and services running on the server.
 
----
+</details>
 
-## 📈 Available Metrics
+<details>
+<summary><h2>📈 Available Metrics</h2></summary>
 
 <table>
 
@@ -445,9 +446,10 @@ The exact values depend on the hardware, network configuration and services runn
 
 </table>
 
----
+</details>
 
-## <img width="32" alt="image" src="https://github.com/user-attachments/assets/051f3e0d-6c82-4089-9f54-f597b60108d3" /> QuakeWorld Monitoring
+<details>
+<summary><h2><img width="32" alt="image" src="https://github.com/user-attachments/assets/051f3e0d-6c82-4089-9f54-f597b60108d3" /> QuakeWorld Monitoring</h2></summary>
 
 The <b>Server Monitor</b> can detect the QuakeWorld Server process running on the system.
 
@@ -471,15 +473,15 @@ Example:
 <pre><code>QUAKEWORLD=ONLINE
 QUAKEWORLD_PORT=27500</code></pre>
 
-
 The Home Server Control Panel is responsible only for <b>monitoring</b> the QuakeWorld server.
 
 For server administration, configuration, start and stop controls, use the dedicated project:
   <a href="https://github.com/joaoandradegp-wq/DOS-Game_Launcher/tree/main/DEV/qw_server">QuakeWorld Server Panel</a>
 
----
+</details>
 
-## 🏗️ Architecture
+<details>
+<summary><h2>🏗️ Architecture</h2></summary>
 
 <pre><code>                         Linux Home Server
                                 │
@@ -519,6 +521,8 @@ The <b>Server Monitor</b> runs independently as a <code>systemd</code> service a
 <b>Tailscale Funnel</b> is managed from the Tailscale tab and exposes the selected local services to the internet.
 
 The <b>QuakeWorld Server</b> is monitored by the API but is not administered by this application.
+
+</details>
 
 ---
 

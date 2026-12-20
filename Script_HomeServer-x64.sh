@@ -32,7 +32,7 @@ echo "=== REMOVING UNNECESSARY PACKAGES ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
 sudo apt remove -y --ignore-missing \
-    libreoffice* thunderbird hexchat \
+    'libreoffice*' thunderbird hexchat \
     transmission-gtk pidgin drawing \
     rhythmbox simple-scan cheese
 
@@ -92,21 +92,39 @@ sudo sysctl --system
 echo "=== CONFIGURING CPU GOVERNOR ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo bash -c 'cat > /etc/systemd/system/cpu-governor.service << EOF
+GOV_AVAILABLE="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null)"
+CPU_GOV=""
+
+if echo "$GOV_AVAILABLE" | grep -qw schedutil; then
+    CPU_GOV="schedutil"
+elif echo "$GOV_AVAILABLE" | grep -qw powersave; then
+    # intel_pstate (active mode) has no schedutil; powersave is its dynamic governor
+    CPU_GOV="powersave"
+fi
+
+if [ -n "$CPU_GOV" ]; then
+    echo "CPU governor: $CPU_GOV (available: $GOV_AVAILABLE)"
+
+    sudo bash -c 'cat > /etc/systemd/system/cpu-governor.service << EOF
 [Unit]
-Description=CPU Governor Schedutil
+Description=CPU Governor
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash -c "for cpu in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo schedutil > \$cpu; done"
+ExecStart=/bin/bash -c "for cpu in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo __GOV__ > \$cpu; done"
 
 [Install]
 WantedBy=multi-user.target
 EOF'
 
-sudo systemctl daemon-reload
-sudo systemctl enable cpu-governor
-sudo systemctl restart cpu-governor
+    sudo sed -i "s/__GOV__/$CPU_GOV/" /etc/systemd/system/cpu-governor.service
+
+    sudo systemctl daemon-reload
+    sudo systemctl enable cpu-governor
+    sudo systemctl restart cpu-governor
+else
+    echo "cpufreq governors not available on this machine - skipping CPU governor service."
+fi
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== INSTALLING PYTHON ENVIRONMENT ==="
@@ -122,8 +140,7 @@ echo "=== CONFIGURING HDD SCHEDULER ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
 sudo bash -c 'cat > /etc/udev/rules.d/60-ioschedulers.rules << EOF
-ACTION=="add|change", KERNEL=="sda", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="mq-deadline"
-ACTION=="add|change", KERNEL=="sdb", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="mq-deadline"
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="mq-deadline"
 EOF'
 
 sudo udevadm control --reload-rules
@@ -183,7 +200,7 @@ chmod 755 "$USER_HOME/Server"
 echo "=== CONFIGURING SAMBA ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-cp /etc/samba/smb.conf /etc/samba/smb.conf.bak 2>/dev/null || true
+sudo cp /etc/samba/smb.conf /etc/samba/smb.conf.bak 2>/dev/null || true
 
 sudo bash -c "cat > /etc/samba/smb.conf << EOF
 [global]
@@ -243,7 +260,21 @@ sudo systemctl enable smbd
 echo "=== CONFIGURING FIREWALL ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo ufw allow samba 2>/dev/null
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+
+# SSH is only opened when an SSH server exists, so nobody gets locked out
+if command -v sshd >/dev/null 2>&1; then
+    sudo ufw allow ssh
+fi
+
+sudo ufw allow samba   2>/dev/null || sudo ufw allow 445/tcp   # Samba (LAN)
+sudo ufw allow 8080/tcp                                         # FileBrowser
+sudo ufw allow 8181/tcp                                         # Server Monitor API
+sudo ufw allow 28501/udp                                        # QuakeWorld server (qwsv)
+sudo ufw allow in on tailscale0                                 # everything arriving through Tailscale
+
+sudo ufw --force enable
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== INSTALLING TAILSCALE ==="
@@ -270,7 +301,7 @@ sudo tailscale up --accept-dns=false < /dev/tty
 echo "=== REMOVING FIREFOX ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo apt purge -y firefox firefox-locale-*
+sudo apt purge -y firefox 'firefox-locale-*'
 sudo apt autoremove -y
 sudo apt autoclean
 
@@ -326,7 +357,7 @@ Type=simple
 User=$CURRENT_USER
 WorkingDirectory=$USER_HOME
 ExecStart=/usr/local/bin/filebrowser \\
-    -r /home/$CURRENT_USER/Server \\
+    -r $USER_HOME/Server \\
     -d $USER_HOME/filebrowser.db \\
     -a 0.0.0.0 \\
     -p 8080
@@ -351,17 +382,41 @@ sudo sensors-detect --auto || true
 echo "=== CONFIGURING HDD SPINDOWN AND POWER MANAGEMENT ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo tee /etc/hdparm.conf > /dev/null << EOF
-/dev/sda {
+[ -f /etc/hdparm.conf.bak ] || sudo cp /etc/hdparm.conf /etc/hdparm.conf.bak 2>/dev/null || true
+
+HDPARM_CONF=""
+
+for blk in /sys/block/sd*; do
+    [ -e "$blk/queue/rotational" ] || continue
+    [ "$(cat "$blk/queue/rotational")" = "1" ] || continue
+
+    disk="$(basename "$blk")"
+    dev="/dev/$disk"
+
+    # prefers the stable /dev/disk/by-id path, since sdX names can change between boots
+    for link in /dev/disk/by-id/ata-*; do
+        [ -e "$link" ] || continue
+        case "$link" in *-part*) continue ;; esac
+        if [ "$(readlink -f "$link")" = "/dev/$disk" ]; then
+            dev="$link"
+            break
+        fi
+    done
+
+    HDPARM_CONF+="$dev {
     spindown_time = 180
     apm = 254
 }
 
-/dev/sdb {
-    spindown_time = 180
-    apm = 254
-}
-EOF
+"
+    echo "HDD detected: $disk -> $dev"
+done
+
+if [ -n "$HDPARM_CONF" ]; then
+    printf '%s' "$HDPARM_CONF" | sudo tee /etc/hdparm.conf > /dev/null
+else
+    echo "No rotational disks found - /etc/hdparm.conf left unchanged."
+fi
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== INSTALLING ANYDESK ==="
@@ -438,9 +493,9 @@ ${fs_used /} / ${fs_size /}
 
 ${color grey}NETWORK (LAN):${color}
 IP: ${execi 10 hostname -I | awk '{print $1}' | sed 's/^$/Offline/'}
-Down: ${downspeed enx00e04c580ace}
-Up:     ${upspeed enx00e04c580ace}
-Link Speed: ${execi 10 bash -c 's=$(cat /sys/class/net/enx00e04c580ace/speed); if [ "$s" -ge 1000 ]; then echo "$((s/1000)) Gb/s"; else echo "${s} Mb/s"; fi'}
+Down: ${downspeed __NET_IFACE__}
+Up:     ${upspeed __NET_IFACE__}
+Link Speed: ${execi 10 bash -c 's=$(cat /sys/class/net/__NET_IFACE__/speed); if [ "$s" -ge 1000 ]; then echo "$((s/1000)) Gb/s"; else echo "${s} Mb/s"; fi'}
 
 ${color grey}FILE BROWSER:${color} \
 ${if_match ${execi 10 systemctl is-active filebrowser | grep -cx active} == 1}\
@@ -456,6 +511,13 @@ ${color grey}SYSTEM:${color}
 Uptime: ${uptime_short}
 ]];
 EOF
+
+NET_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')"
+if [ -z "$NET_IFACE" ]; then
+    NET_IFACE="$(ls /sys/class/net | grep -v -E '^(lo|tailscale0|docker.*|veth.*|br-.*|virbr.*)$' | head -1)"
+fi
+sed -i "s/__NET_IFACE__/$NET_IFACE/g" "$USER_HOME/.conkyrc"
+echo "Conky network interface: $NET_IFACE"
 
 chown "$CURRENT_USER":"$CURRENT_USER" "$USER_HOME/.conkyrc"
 
@@ -477,18 +539,15 @@ EOF
 
 chown -R "$CURRENT_USER":"$CURRENT_USER" "$USER_HOME/.config"
 
-echo "=== INSTALLING DESKTOP SHORTCUTS ==="
+# ══════════════════════════════════════════════════════════════════════════════
+echo "=== DESKTOP SHORTCUTS ==="
+# ══════════════════════════════════════════════════════════════════════════════
 
 DESKTOP_DIR=$(sudo -u "$CURRENT_USER" xdg-user-dir DESKTOP 2>/dev/null)
 if [ -z "$DESKTOP_DIR" ]; then
     DESKTOP_DIR="$USER_HOME/Desktop"
 fi
-
-wget -q -O "$USER_HOME/Python_ServerPanel.py" \
-https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Python_ServerPanel.py
-
-chmod +x "$USER_HOME/Python_ServerPanel.py"
-chown "$CURRENT_USER:$CURRENT_USER" "$USER_HOME/Python_ServerPanel.py"
+mkdir -p "$DESKTOP_DIR"
 
 cat > "$DESKTOP_DIR/Server.desktop" << EOF
 [Desktop Entry]
@@ -510,24 +569,85 @@ Icon=utilities-system-monitor
 URL=$USER_HOME/.conkyrc
 EOF
 
-cat > "$DESKTOP_DIR/Server Panel.desktop" << EOF
+chmod +x "$DESKTOP_DIR"/*.desktop 2>/dev/null
+chown "$CURRENT_USER:$CURRENT_USER" "$DESKTOP_DIR"/*.desktop 2>/dev/null
+
+# ══════════════════════════════════════════════════════════════════════════════
+echo "=== SERVER PANEL (OPTIONAL) ==="
+# ══════════════════════════════════════════════════════════════════════════════
+
+echo -e "${GREEN}Install the Server Panel? [Y/n]: ${RESET}"
+read -r PANEL_ANSWER < /dev/tty
+
+if [[ ! "$PANEL_ANSWER" =~ ^[Nn]$ ]]; then
+
+    PANEL_DIR="$USER_HOME/Server Panel"
+    PANEL_URL="https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServer/refs/heads/main/SERVER_PANEL/server_panel.py"
+
+    sudo apt install -y python3-venv
+    sudo -u "$CURRENT_USER" mkdir -p "$PANEL_DIR"
+
+    if sudo -u "$CURRENT_USER" wget -q -O "$PANEL_DIR/server_panel.py" "$PANEL_URL" \
+        && [ -s "$PANEL_DIR/server_panel.py" ]; then
+
+        echo "Compiling Server Panel (this may take a minute)..."
+
+        sudo -u "$CURRENT_USER" bash -c '
+            set -e
+            cd "$1"
+            python3 -m venv .build-venv
+            .build-venv/bin/pip install --quiet pyinstaller
+            .build-venv/bin/pyinstaller --onefile --windowed --noconfirm --distpath dist --workpath build --specpath build --name server_panel "$PWD/server_panel.py"
+            rm -rf .build-venv build
+        ' _ "$PANEL_DIR" || echo "WARNING: Server Panel compilation failed."
+    else
+        echo "WARNING: could not download server_panel.py from $PANEL_URL"
+    fi
+
+    # the shortcut is only created when the panel was really installed
+    if [ -x "$PANEL_DIR/dist/server_panel" ]; then
+
+        cat > "$DESKTOP_DIR/Server Panel.desktop" << EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=Server Panel
 Comment=Server Panel
-Exec="$USER_HOME/Server Panel/dist/server_panel"
+Exec="$PANEL_DIR/dist/server_panel"
 Icon=unity-tweak-tool
 Terminal=false
 Categories=Utility;
 EOF
 
-chmod +x "$DESKTOP_DIR"/*.desktop 2>/dev/null
-chown "$CURRENT_USER:$CURRENT_USER" "$DESKTOP_DIR"/*.desktop 2>/dev/null
+        chmod +x "$DESKTOP_DIR/Server Panel.desktop"
+        chown "$CURRENT_USER:$CURRENT_USER" "$DESKTOP_DIR/Server Panel.desktop"
+        echo "Server Panel installed."
+    else
+        echo "Server Panel NOT installed - no desktop shortcut created."
+    fi
+else
+    echo "Server Panel skipped."
+fi
 
 echo "=== STARTING FILEBROWSER ==="
 sudo systemctl restart filebrowser
 sleep 2
+
+# ══════════════════════════════════════════════════════════════════════════════
+echo "=== TAILSCALE FUNNEL (OPTIONAL) ==="
+# ══════════════════════════════════════════════════════════════════════════════
+
+echo -e "${RED}WARNING: Funnel makes FileBrowser reachable from the whole internet.${RESET}"
+echo -e "${GREEN}Publish FileBrowser with Tailscale Funnel? [y/N]: ${RESET}"
+read -r FUNNEL_ANSWER < /dev/tty
+
+if [[ "$FUNNEL_ANSWER" =~ ^[Yy]$ ]]; then
+    timeout 60 sudo tailscale funnel --bg --https=443 http://127.0.0.1:8080 \
+        || echo "Funnel not enabled. Enable HTTPS and Funnel for this node in the Tailscale admin console."
+    sudo tailscale funnel status
+else
+    echo "Funnel skipped (can be configured later in the Tailscale tab of the Server Panel)."
+fi
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo ""
@@ -536,7 +656,7 @@ echo "===== VALIDATION ====="
 
 echo ""
 echo "--- CPU Governor ---"
-cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo "cpufreq not available"
 
 echo ""
 echo "--- Kernel Parameters ---"
@@ -559,8 +679,14 @@ journalctl --disk-usage
 
 echo ""
 echo "--- I/O Schedulers ---"
-cat /sys/block/sda/queue/scheduler 2>/dev/null || echo "sda not found"
-cat /sys/block/sdb/queue/scheduler 2>/dev/null || echo "sdb not found"
+for blk in /sys/block/sd*; do
+    [ -e "$blk/queue/scheduler" ] || continue
+    echo "$(basename "$blk"): $(cat "$blk/queue/scheduler")"
+done
+
+echo ""
+echo "--- Firewall ---"
+sudo ufw status | head -15
 
 echo ""
 echo "--- Memory ---"

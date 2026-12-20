@@ -81,14 +81,76 @@ MONITOR_WEB_BAT_TEMPLATE = (
 MONITOR_API_PY = '''from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, HTMLResponse
-import uvicorn, psutil, socket, subprocess, platform, os, time, re
+from contextlib import asynccontextmanager
+import uvicorn, psutil, socket, subprocess, platform, os, time, re, threading
 from datetime import timedelta
 
-app = FastAPI(title="monitor Monitor")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SAMPLE_INTERVAL = 1.0          # seconds between CPU / network samples
+
+
+# ============================================================
+# BACKGROUND SAMPLER (CPU % and network speed)
+# ============================================================
+# The endpoint only reads these values, so each request is fast
+# and several clients (PC, tablet, Funnel) don't disturb each other.
+
+STATS = {"cpu": 0.0, "down": 0.0, "up": 0.0}
+STATS_LOCK = threading.Lock()
+
+
+def sampler():
+    global IFACE
+
+    psutil.cpu_percent(interval=None)
+    prev = psutil.net_io_counters(pernic=True)
+    prev_t = time.time()
+    cycles = 0
+
+    while True:
+        time.sleep(SAMPLE_INTERVAL)
+
+        try:
+            cycles += 1
+
+            # re-detects the interface now and then (network may come up late)
+            if cycles % 10 == 0 or not IFACE:
+                IFACE = iface() or IFACE
+
+            cpu = psutil.cpu_percent(interval=None)
+
+            now = time.time()
+            cur = psutil.net_io_counters(pernic=True)
+            dt = max(now - prev_t, 0.001)
+
+            down = up = 0.0
+
+            if IFACE in cur and IFACE in prev:
+                down = (cur[IFACE].bytes_recv - prev[IFACE].bytes_recv) / dt / 1024 / 1024
+                up = (cur[IFACE].bytes_sent - prev[IFACE].bytes_sent) / dt / 1024 / 1024
+
+            prev, prev_t = cur, now
+
+            with STATS_LOCK:
+                STATS["cpu"] = cpu
+                STATS["down"] = max(down, 0.0)
+                STATS["up"] = max(up, 0.0)
+
+        except Exception:
+            pass
+
+
+@asynccontextmanager
+async def lifespan(app):
+    threading.Thread(target=sampler, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="monitor Monitor", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],      
+    allow_origins=["*"],
     allow_methods=["GET"],
     allow_headers=["*"],
 )
@@ -99,8 +161,12 @@ app.add_middleware(
 
 @app.get("/monitor", response_class=HTMLResponse)
 def monitor():
-    with open("web/index.html", "r", encoding="utf-8") as f:
-        return f.read()
+    path = os.path.join(BASE_DIR, "web", "index.html")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return HTMLResponse("web/index.html not found", status_code=404)
 
 
 # ============================================================
@@ -109,12 +175,12 @@ def monitor():
 
 def run(cmd):
     try:
-        return subprocess.check_output(cmd,shell=True,text=True,stderr=subprocess.DEVNULL).strip()
-    except:
+        return subprocess.check_output(cmd, shell=True, text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
         return ""
 
 def svc(name):
-    return "ONLINE" if run(f"systemctl is-active {name}")=="active" else "OFFLINE"
+    return "ONLINE" if run(f"systemctl is-active {name}") == "active" else "OFFLINE"
 
 def qw_status():
     out = run("pgrep -af '[q]wsv.*-port'")
@@ -126,12 +192,25 @@ def qw_status():
 def cpu_model():
     return run("cat /proc/cpuinfo | grep 'model name' | head -1 | cut -d ':' -f2").strip()
 
+CPU_MODEL = cpu_model()        # never changes, so it is read only once
+
+def cpu_freq():
+    f = psutil.cpu_freq()
+    return round(f.current / 1000, 2) if f and f.current else 0
+
 def cpu_temp():
     try:
-        for v in psutil.sensors_temperatures().values():
-            for e in v:
-                return round(e.current,1)
-    except:
+        temps = psutil.sensors_temperatures()
+
+        # prefers the real CPU sensor over NVMe / ACPI ones
+        for key in ("coretemp", "k10temp", "zenpower", "cpu_thermal"):
+            if temps.get(key):
+                return round(temps[key][0].current, 1)
+
+        for v in temps.values():
+            if v:
+                return round(v[0].current, 1)
+    except Exception:
         pass
     return None
 
@@ -146,56 +225,48 @@ def iface():
     except Exception:
         pass
 
-    for n,s in psutil.net_if_stats().items():
-        if s.isup and n!="lo" and not n.startswith(("tailscale","docker","br-","veth","virbr")):
+    for n, s in psutil.net_if_stats().items():
+        if s.isup and n != "lo" and not n.startswith(("tailscale", "docker", "br-", "veth", "virbr")):
             return n
     return ""
 
-IFACE=iface()
-old=psutil.net_io_counters(pernic=True)
-oldt=time.time()
-
-def speed():
-    global old,oldt
-    if IFACE not in psutil.net_io_counters(pernic=True): return (0,0)
-    now=time.time()
-    cur=psutil.net_io_counters(pernic=True)
-    dt=max(now-oldt,0.001)
-    d=(cur[IFACE].bytes_recv-old[IFACE].bytes_recv)/dt/1024/1024
-    u=(cur[IFACE].bytes_sent-old[IFACE].bytes_sent)/dt/1024/1024
-    old,oldt=cur,now
-    return round(d,2),round(u,2)
+IFACE = iface()
 
 def ip():
-    for a in psutil.net_if_addrs().get(IFACE,[]):
-        if a.family==socket.AF_INET:
+    for a in psutil.net_if_addrs().get(IFACE, []):
+        if a.family == socket.AF_INET:
             return a.address
     return "Offline"
 
 def linkspeed():
-    p=f"/sys/class/net/{IFACE}/speed"
+    p = f"/sys/class/net/{IFACE}/speed"
     try:
-        s=int(open(p).read().strip())
-        return f"{s//1000} Gb/s" if s>=1000 else f"{s} Mb/s"
-    except:
+        s = int(open(p).read().strip())
+        if s <= 0:
+            return "Unknown"
+        return f"{s//1000} Gb/s" if s >= 1000 else f"{s} Mb/s"
+    except Exception:
         return "Unknown"
 
 @app.get("/api/monitor", response_class=PlainTextResponse)
 def rain():
-    cpu=psutil.cpu_percent(interval=0.5)
-    mem=psutil.virtual_memory()
-    sw=psutil.swap_memory()
-    dk=psutil.disk_usage("/")
-    down,up=speed()
-    qw_state,qw_port=qw_status()
-    uptime=str(timedelta(seconds=int(time.time()-psutil.boot_time())))
-    tsip=run("ip -4 addr show tailscale0 | grep inet | awk '{print $2}' | cut -d/ -f1") or "Offline"
-    lines=[
+    with STATS_LOCK:
+        cpu = STATS["cpu"]
+        down = round(STATS["down"], 2)
+        up = round(STATS["up"], 2)
+
+    mem = psutil.virtual_memory()
+    sw = psutil.swap_memory()
+    dk = psutil.disk_usage("/")
+    qw_state, qw_port = qw_status()
+    uptime = str(timedelta(seconds=int(time.time() - psutil.boot_time())))
+    tsip = run("ip -4 addr show tailscale0 | grep inet | awk '{print $2}' | cut -d/ -f1") or "Offline"
+    lines = [
         f"HOSTNAME={platform.node()}",
-        f"CPU_MODEL={cpu_model()}",
+        f"CPU_MODEL={CPU_MODEL}",
         f"CPU_CORES={psutil.cpu_count(logical=False)}",
         f"CPU_THREADS={psutil.cpu_count(logical=True)}",
-        f"CPU_FREQ={round(psutil.cpu_freq().current/1000,2)}",
+        f"CPU_FREQ={cpu_freq()}",
         f"CPU_TEMP={cpu_temp()}",
         f"CPU_USAGE={cpu}",
         f"RAM_USED={round(mem.used/1024**3,2)}",
@@ -220,8 +291,8 @@ def rain():
     ]
     return "\\n".join(lines)
 
-if __name__=="__main__":
-    uvicorn.run("api:app",host="0.0.0.0",port=8181)
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8181)
 '''
 
 ########################################################
@@ -614,11 +685,19 @@ def edit_share(edit=False):
         # only touches the folder when it is new or its path changed
         if not edit or str(path_value) != new_path:
 
+            existed = Path(new_path).exists()
+
             ok1, m1 = run_sudo(["mkdir", "-p", new_path])
             ok2, m2 = run_sudo(["chmod", "755", new_path])
+            ok3, m3 = True, ""
 
-            if not (ok1 and ok2):
-                messagebox.showerror("Error", f"Failed to prepare the folder:\n{m1 or m2}")
+            # only folders created now change owner (existing ones, like mount points, are left alone)
+            if not existed:
+                user = getpass.getuser()
+                ok3, m3 = run_sudo(["chown", f"{user}:{user}", new_path])
+
+            if not (ok1 and ok2 and ok3):
+                messagebox.showerror("Error", f"Failed to prepare the folder:\n{m1 or m2 or m3}")
                 return
 
         if edit:
@@ -1249,19 +1328,23 @@ def edit_funnel_route(edit=False):
         else:
             new_local_path = "" if new_path == "/" else new_path
 
-        # when the public side changed, the old route is removed first
+        # the new route goes first; the old one is only removed afterwards,
+        # so a failure never leaves the user without the original route
+        ok, msg = funnel_route_on(new_port, new_path, new_local_port, new_local_path)
+
+        if not ok:
+            messagebox.showerror("Error", f"Failed to publish the route:\n{msg}")
+            return
+
         if old and (old["port"], old["path"]) != (new_port, new_path):
 
             ok, msg = funnel_route_off(old["port"], old["path"])
 
             if not ok:
-                messagebox.showerror("Error", f"Failed to remove the old route:\n{msg}")
-                return
-
-        ok, msg = funnel_route_on(new_port, new_path, new_local_port, new_local_path)
-
-        if not ok:
-            messagebox.showerror("Error", f"Failed to publish the route:\n{msg}")
+                messagebox.showerror(
+                    "Error",
+                    f"The new route was published, but the old one could not be removed:\n{msg}"
+                )
 
         win.destroy()
         refresh_tailscale_status()

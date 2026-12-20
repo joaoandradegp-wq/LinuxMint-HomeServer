@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 **Update an existing install** (keeps your shares, users, disks and Tailscale login):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh | sudo bash -s -- --update
+curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServer/refs/heads/main/Script_HomeServer-x64.sh | sudo bash -s -- --update
 ```
 
 > If the script detects an existing installation, it offers to run in **update mode** automatically.
@@ -52,8 +52,8 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 
 | Version | Architecture | Release | Download |
 |----------|-------------|---------|----------|
-| Linux Mint 22.3 XFCE | **64-bit (x64)** | **v2.3** | <a href="https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh"><b>Click here</b></a> |
-| Server Panel + Server Monitor API | **Python 3** | **v1.4** | <a href="https://github.com/joaoandradegp-wq/LinuxMint-HomeServer/tree/main/SERVER_PANEL"><b>Click here</b></a> |
+| Linux Mint 22.3 XFCE | **64-bit (x64)** | **v2.4** | <a href="https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh"><b>Click here</b></a> |
+| Server Panel + Server Monitor API | **Python 3** | **v1.5** | <a href="https://github.com/joaoandradegp-wq/LinuxMint-HomeServer/tree/main/SERVER_PANEL"><b>Click here</b></a> |
 
 ---
 

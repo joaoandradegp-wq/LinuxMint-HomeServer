@@ -144,18 +144,7 @@ The application also provides automatic installation and basic recovery of the S
 
 <pre><code>tailscaled</code></pre>
 
-<p><b>Commands used by the panel:</b></p>
-
-<pre><code># publish a route
-sudo tailscale funnel --bg --https=443 --set-path=/monitor http://127.0.0.1:8181/monitor
-
-# remove a route
-sudo tailscale funnel --https=443 --set-path=/monitor off
-
-# remove everything
-sudo tailscale funnel reset</code></pre>
-
-<p>Requires Tailscale with Funnel allowed on the tailnet. Visitors do not need Tailscale installed.</p>
+<p>Requires Tailscale with Funnel allowed on the tailnet. Visitors do not need Tailscale installed. See <b>Tailscale Funnel Routes</b> below for the commands used.</p>
 
 <p>⚠️ Every published route is open to the whole internet. Use a strong password on FileBrowser and a token or password on any API.</p>
 
@@ -226,6 +215,17 @@ Example setup:
 </tr>
 
 </table>
+
+Commands used by the panel:
+
+<pre><code># publish a route
+sudo tailscale funnel --bg --https=443 --set-path=/monitor http://127.0.0.1:8181/monitor
+
+# remove a route
+sudo tailscale funnel --https=443 --set-path=/monitor off
+
+# remove everything
+sudo tailscale funnel reset</code></pre>
 
 How routes work:
 

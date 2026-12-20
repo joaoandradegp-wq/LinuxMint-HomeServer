@@ -146,7 +146,7 @@ The application also provides automatic installation and basic recovery of the S
 
 <p>Requires Tailscale with Funnel allowed on the tailnet. Visitors do not need Tailscale installed. See <b>Tailscale Funnel Routes</b> below for the commands used.</p>
 
-<p>⚠️ Every published route is open to the whole internet. Use a strong password on FileBrowser and a token or password on any API.</p>
+<p>⚠️ Every published route is open to the whole internet. Use a strong password on FileBrowser and a token or password on any API.<br></p>
 
 </td>
 

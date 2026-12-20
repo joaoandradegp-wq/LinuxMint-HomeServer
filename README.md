@@ -21,16 +21,8 @@ It focuses on minimal resource usage while providing file sharing, secure remote
 
 #### 🟢 Linux Mint Home Server (64-bit)
 
-**Full install:**
-
 ```bash
 curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh | sudo bash
-```
-
-**Update an existing install** (keeps your shares, users, disks and Tailscale login):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServer/refs/heads/main/Script_HomeServer-x64.sh | sudo bash -s -- --update
 ```
 
 > If the script detects an existing installation, it offers to run in **update mode** automatically.

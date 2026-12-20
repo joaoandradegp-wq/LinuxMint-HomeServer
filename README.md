@@ -4,7 +4,7 @@
 
 <p align="center">
 Lightweight Home Server is an automated setup script that transforms old or low-spec machines into efficient always-on home servers.
-It focuses on minimal resource usage while providing file sharing, secure remote access, a built-in firewall, web-based file management, remote desktop support, real-time system monitoring, a built-in monitoring API, and an intuitive graphical Server Panel.
+It focuses on minimal resource usage while providing file sharing, secure remote access, a built-in firewall, web-based file management, remote desktop support, system monitoring with a built-in API, and a graphical Server Panel.
 </p>
 
 <p align="center">
@@ -25,20 +25,18 @@ It focuses on minimal resource usage while providing file sharing, secure remote
 curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh | sudo bash
 ```
 
-> If the script detects an existing installation, it offers to run in **update mode** automatically.
-> A full install **overwrites** `smb.conf`, the FileBrowser database and `.conkyrc`, so it asks for explicit confirmation (`YES`) before continuing.
+> If an existing installation is detected, the script offers **update mode** automatically.
+> A full install **overwrites** `smb.conf`, the FileBrowser database and `.conkyrc`, so it asks you to type `YES` first.
 
 #### 🖥️ Server Panel + Server Monitor API Add-on
 
-The main script now offers to install the **Server Panel** during setup (and to update it in update mode).
-It can also be installed on its own:
+The main script offers to install the **Server Panel** during setup. It can also be installed on its own:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/SERVER_PANEL/install.sh | bash
 ```
 
-> **Recommended:** Install the **Server Panel** to manage your Home Server components through a graphical interface.  
-> It provides controls for **Samba Shares, Conky disks, FileBrowser service, Server Monitor API and Tailscale Funnel**, including service status and monitoring data.
+> **Recommended:** manage Samba shares, Conky disks, FileBrowser, Tailscale Funnel and the Server Monitor API through a graphical interface.
 
 <br>
 
@@ -60,34 +58,11 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>📁 File Server (Samba)</h3>
 
 <ul>
-
-<li>Dynamic user detection (SUDO_USER / current user)</li>
-
-<li>Automatic shared directory creation</li>
-
+<li>Share <code>~/Server</code>, created automatically for the detected user</li>
+<li>SMB2 or newer, authentication required, no guest access</li>
+<li>One password (minimum 12 characters) shared with FileBrowser</li>
+<li>Starts on boot and works with Windows, Linux and mobile devices</li>
 </ul>
-
-<pre><code>~/Server</code></pre>
-
-<ul>
-
-<li>Pre-configured Samba service (SMB2 or newer, no guest access)</li>
-
-<li>Local network access</li>
-
-<li>User authentication</li>
-
-<li>Single password (minimum 12 characters) shared with FileBrowser</li>
-
-<li>Auto-start on boot</li>
-
-<li>Compatible with Windows, Linux and mobile devices</li>
-
-<li>Fully manageable through the Server Panel</li>
-
-</ul>
-
-<br>
 
 </td>
 
@@ -96,19 +71,10 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>🌐 Remote Access (VPN)</h3>
 
 <ul>
-
-<li>Secure VPN access using Tailscale</li>
-
-<li>No port forwarding required</li>
-
-<li>Private network access from anywhere</li>
-
-<li>Displays assigned Tailscale IP after installation</li>
-
-<li>Optional Tailscale Funnel to publish FileBrowser on the internet (asked during install, disabled by default)</li>
-
-<li>Funnel can also be enabled/disabled later from the Server Panel</li>
-
+<li>Tailscale VPN, no port forwarding required</li>
+<li>Shows the assigned Tailscale IP after installation</li>
+<li>Optional Tailscale Funnel to publish FileBrowser (asked during install, disabled by default)</li>
+<li>Funnel can be changed later from the Server Panel</li>
 </ul>
 
 </td>
@@ -122,13 +88,9 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>🖥️ Remote Desktop</h3>
 
 <ul>
-
 <li>Automatic AnyDesk installation</li>
-
 <li>Fallback to x11vnc if unavailable</li>
-
 <li>Full remote desktop control</li>
-
 </ul>
 
 </td>
@@ -138,32 +100,13 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>💻 Web File Manager</h3>
 
 <ul>
-
-<li>Automatic FileBrowser installation</li>
-
-<li>Runs as a systemd service</li>
-
-<li>Admin user created automatically with your system username</li>
-
-<li>Start/Stop directly from the Server Panel</li>
-
+<li>FileBrowser installed as a systemd service</li>
+<li>Admin user created with your system username</li>
+<li>Upload, download and manage files from the browser</li>
+<li>Start/Stop from the Server Panel</li>
 </ul>
-
-<p><b>Access:</b></p>
 
 <pre><code>http://SERVER_IP:8080</code></pre>
-
-<ul>
-
-<li>Upload / Download files</li>
-
-<li>Browser-based file management</li>
-
-<li>Remote access via web interface</li>
-
-</ul>
-
-<br>
 
 </td>
 
@@ -176,26 +119,12 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>⚡ System Optimization</h3>
 
 <ul>
-
-<li>Removal of unnecessary packages (LibreOffice, Thunderbird, Firefox, Hexchat, Pidgin, Rhythmbox and others)</li>
-
-<li>Disabled unnecessary background services (Bluetooth, CUPS, Avahi, ModemManager, Speech Dispatcher)</li>
-
-<li>Tracker indexing disabled</li>
-
-<li>Desktop animations disabled</li>
-
-<li>Kernel memory tuning (swappiness, cache pressure, dirty ratios)</li>
-
-<li>System journal kept in RAM (limited to 50 MB)</li>
-
-<li>Reduced disk writes</li>
-
-<li>ZRAM enabled</li>
-
+<li>Removes unnecessary packages (LibreOffice, Thunderbird, Firefox and others)</li>
+<li>Disables unused services (Bluetooth, CUPS, Avahi, ModemManager, Speech Dispatcher)</li>
+<li>Tracker indexing and desktop animations disabled</li>
+<li>Kernel memory tuning and ZRAM</li>
+<li>Journal kept in RAM (50 MB limit) to reduce disk writes</li>
 </ul>
-
-<br>
 
 </td>
 
@@ -204,29 +133,11 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>⚙️ Kernel & Storage Tuning</h3>
 
 <ul>
-
-<li>CPU governor set to <code>schedutil</code> (falls back to <code>powersave</code> on <code>intel_pstate</code>; skipped if cpufreq is unavailable)</li>
-
-<li>HDD I/O scheduler set to <code>mq-deadline</code> (rotational disks only)</li>
-
-<li>HDD power management (APM)</li>
-
-<li>Automatic HDD spindown after 15 minutes of inactivity</li>
-
-<li>HDDs identified by stable <code>/dev/disk/by-id</code> paths</li>
-
-<li>Filesystem optimizations:</li>
-
-<ul>
-
-<li>noatime</li>
-
-<li>nodiratime</li>
-
-</ul>
-
-<li>Persistent configuration via systemd and udev</li>
-
+<li>CPU governor <code>schedutil</code> (falls back to <code>powersave</code> on <code>intel_pstate</code>, skipped without cpufreq)</li>
+<li>HDD scheduler <code>mq-deadline</code> on rotational disks</li>
+<li>HDD power management with spindown after 15 minutes, using stable <code>/dev/disk/by-id</code> paths</li>
+<li><code>noatime</code> and <code>nodiratime</code></li>
+<li>Persistent through systemd and udev</li>
 </ul>
 
 </td>
@@ -240,30 +151,12 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>📊 Monitoring (Conky HUD)</h3>
 
 <ul>
-
-<li>CPU usage & temperature</li>
-
-<li>RAM & swap usage</li>
-
-<li>Disk usage</li>
-
-<li>LAN IP</li>
-
-<li>Ethernet Link Speed</li>
-
+<li>CPU usage and temperature, RAM, swap and disk usage</li>
+<li>LAN IP, link speed and Tailscale IP</li>
+<li>FileBrowser status and system uptime</li>
 <li>Network interface detected automatically</li>
-
-<li>FileBrowser status</li>
-
-<li>Tailscale IP</li>
-
-<li>System uptime</li>
-
+<li>Auto-starts as a lightweight desktop overlay</li>
 </ul>
-
-<p>Auto-starts as a lightweight desktop overlay.</p>
-
-<br>
 
 </td>
 
@@ -272,31 +165,9 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>📡 Server Monitor API <sup>NEW</sup></h3>
 
 <ul>
-
 <li>Integrated FastAPI monitoring server</li>
-
-<li>Real-time server metrics</li>
-
-<li>System information</li>
-
-<li>CPU monitoring</li>
-
-<li>RAM monitoring</li>
-
-<li>Swap monitoring</li>
-
-<li>Disk monitoring</li>
-
-<li>Network traffic monitoring</li>
-
-<li>Service status monitoring</li>
-
-<li>Tailscale status</li>
-
-<li>Server uptime</li>
-
+<li>Real-time CPU, RAM, swap, disk, network, services, Tailscale and uptime</li>
 <li>Refreshed automatically when the Server Panel is updated</li>
-
 </ul>
 
 <pre><code>http://SERVER_NAME:8181/api/monitor</code></pre>
@@ -312,34 +183,10 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>🛡️ Firewall (UFW) <sup>NEW</sup></h3>
 
 <ul>
-
-<li>Deny all incoming traffic by default</li>
-
-<li>Allow all outgoing traffic</li>
-
-<li>Allowed incoming:</li>
-
-<ul>
-
-<li>SSH (only if an SSH server is installed, to avoid lockouts)</li>
-
-<li>Samba (LAN)</li>
-
-<li>FileBrowser (<code>8080/tcp</code>)</li>
-
-<li>Server Monitor API (<code>8181/tcp</code>)</li>
-
-<li>QuakeWorld server (<code>28501/udp</code>)</li>
-
-<li>Everything arriving through Tailscale</li>
-
+<li>Denies all incoming traffic by default and allows outgoing</li>
+<li>Allowed: SSH (only if installed), Samba, <code>8080/tcp</code>, <code>8181/tcp</code>, <code>28501/udp</code> (QuakeWorld) and all Tailscale traffic</li>
+<li>In update mode, the listening ports are shown and the rules are only applied after your confirmation</li>
 </ul>
-
-<li>In update mode, the currently listening ports are shown and the firewall is only applied after your confirmation</li>
-
-</ul>
-
-<br>
 
 </td>
 
@@ -348,28 +195,12 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>🔄 Update Mode <sup>NEW</sup></h3>
 
 <ul>
-
 <li>Run with <code>--update</code> (or <code>-u</code>)</li>
-
-<li>Keeps Samba shares, FileBrowser users/database, Conky disks, Tailscale login and installed programs</li>
-
+<li>Keeps Samba shares, FileBrowser users, Conky disks, Tailscale login and installed programs</li>
 <li>Refreshes CPU governor, disk tuning and Conky network interface</li>
-
-<li>Optionally applies the firewall rules</li>
-
-<li>Optionally downloads and recompiles the Server Panel</li>
-
-<li>Automatic backup of the changed configs before anything is touched:</li>
-
-<ul>
-
-<li><code>~/homeserver-backup-DATE_TIME</code></li>
-
+<li>Optionally applies the firewall and recompiles the Server Panel</li>
+<li>Backs up changed configs to <code>~/homeserver-backup-DATE_TIME</code></li>
 </ul>
-
-</ul>
-
-<br>
 
 </td>
 
@@ -382,46 +213,11 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>🖥️ Server Panel <sup>NEW</sup></h3>
 
 <ul>
-
-<li>Modern Tkinter management application</li>
-
-<li>Offered during the main install, compiled into a single executable (PyInstaller)</li>
-
+<li>Tkinter application offered during install, compiled into a single executable</li>
 <li>Desktop shortcut created automatically</li>
-
-<li>The previous working version is kept if a download or build fails</li>
-
-<li>Tabbed interface</li>
-
-<ul>
-
-<li>📁 Samba Shares</li>
-
-<li>📊 Conky Manager</li>
-
-<li>🌐 FileBrowser</li>
-
-<li>📡 Server Monitor</li>
-
-<li>⛓️ Tailscale VPN</li>
-
+<li>Previous working version kept if a download or build fails</li>
+<li>Tabs: Samba Shares, Conky, FileBrowser, Tailscale Funnel and Server Monitor</li>
 </ul>
-
-<li>Create/Edit/Delete Samba shares</li>
-
-<li>Configure Conky disks</li>
-
-<li>Manage FileBrowser service</li>
-
-<li>Enable/Disable Tailscale Funnel</li>
-
-<li>Install and manage Server Monitor</li>
-
-<li>Live monitoring data viewer</li>
-
-</ul>
-
-<br>
 
 </td>
 
@@ -430,23 +226,11 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <h3>🧠 Smart Installer</h3>
 
 <ul>
-
 <li>Detects an existing installation and offers update mode</li>
-
-<li>Automatic user detection</li>
-
-<li>Automatic desktop shortcuts (Server Folder, Conky Configuration, Server Panel)</li>
-
-<li>Automatic password validation (minimum 12 characters, with confirmation)</li>
-
-<li>Safety confirmation before overwriting an existing install</li>
-
-<li>Full installation log saved to <code>~/homeserver-setup-DATE_TIME.log</code></li>
-
-<li>Validation report and detailed completion summary</li>
-
-<li>Optimized for Linux Mint 22.3 XFCE</li>
-
+<li>Confirmation before overwriting an existing install</li>
+<li>Password validation (minimum 12 characters, with confirmation)</li>
+<li>Desktop shortcuts for Server Folder, Conky and Server Panel</li>
+<li>Log saved to <code>~/homeserver-setup-DATE_TIME.log</code>, plus a validation report</li>
 </ul>
 
 </td>
@@ -459,58 +243,25 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 
 ## 🎯 Target Use Cases
 
-<ul>
-
-<li>Old laptops and desktops</li>
-
-<li>Home NAS / File Server</li>
-
-<li>Personal cloud storage</li>
-
-<li>Remote access node</li>
-
-<li>API monitoring server</li>
-
-<li>Low-power always-on machine</li>
-
-</ul>
+Old laptops and desktops · Home NAS / file server · Personal cloud storage · Remote access node · Low-power always-on machine
 
 ---
 
 ## 📌 Access Points
 
-<p><b>Samba (LAN)</b></p>
-
-<pre><code>smb://SERVER_IP/server</code></pre>
-
-<p><b>FileBrowser</b></p>
-
-<pre><code>http://SERVER_IP:8080</code></pre>
-
-<p><b>Server Monitor API</b></p>
-
-<pre><code>http://SERVER_NAME:8181/api/monitor</code></pre>
+<pre><code>Samba (LAN)         smb://SERVER_IP/server
+FileBrowser         http://SERVER_IP:8080
+Server Monitor API  http://SERVER_NAME:8181/api/monitor</code></pre>
 
 ---
 
 ## ⚠️ Notes
 
 <ul>
-
-<li>Designed for Linux Mint 22.3 XFCE (64-bit)</li>
-
-<li>Requires sudo privileges</li>
-
-<li>Internet connection required during installation</li>
-
-<li>Network interface is detected automatically, and Conky is adjusted if it changes (update mode)</li>
-
-<li>Firefox is removed during a full install; make sure you have another browser if you need one</li>
-
-<li>The firewall blocks any incoming port not listed above — open extra ports with <code>sudo ufw allow</code></li>
-
+<li>Designed for Linux Mint 22.3 XFCE (64-bit), requires sudo and an internet connection during installation</li>
+<li>Firefox is removed during a full install, so keep another browser if you need one</li>
+<li>The firewall blocks any incoming port not listed above; open extra ports with <code>sudo ufw allow</code></li>
 <li>Rebooting after install or update is recommended (disk power settings apply at boot)</li>
-
 </ul>
 
 ---

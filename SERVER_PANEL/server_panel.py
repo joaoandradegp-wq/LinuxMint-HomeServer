@@ -29,10 +29,8 @@ STATUS_ERROR = "#c0392b"
 
 SUDO_PASSWORD = None
 
-# Samba: extra options of each share are kept as they are when saving
 SHARE_OPTS = {}
 
-# Save buttons stay disabled until something is changed
 btn_save_samba = None
 btn_save_conky = None
 
@@ -86,14 +84,12 @@ import uvicorn, psutil, socket, subprocess, platform, os, time, re, threading
 from datetime import timedelta
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-SAMPLE_INTERVAL = 1.0          # seconds between CPU / network samples
+SAMPLE_INTERVAL = 1.0
 
 
 # ============================================================
 # BACKGROUND SAMPLER (CPU % and network speed)
 # ============================================================
-# The endpoint only reads these values, so each request is fast
-# and several clients (PC, tablet, Funnel) don't disturb each other.
 
 STATS = {"cpu": 0.0, "down": 0.0, "up": 0.0}
 STATS_LOCK = threading.Lock()
@@ -113,7 +109,6 @@ def sampler():
         try:
             cycles += 1
 
-            # re-detects the interface now and then (network may come up late)
             if cycles % 10 == 0 or not IFACE:
                 IFACE = iface() or IFACE
 
@@ -192,7 +187,7 @@ def qw_status():
 def cpu_model():
     return run("cat /proc/cpuinfo | grep 'model name' | head -1 | cut -d ':' -f2").strip()
 
-CPU_MODEL = cpu_model()        # never changes, so it is read only once
+CPU_MODEL = cpu_model()
 
 def cpu_freq():
     f = psutil.cpu_freq()
@@ -202,7 +197,6 @@ def cpu_temp():
     try:
         temps = psutil.sensors_temperatures()
 
-        # prefers the real CPU sensor over NVMe / ACPI ones
         for key in ("coretemp", "k10temp", "zenpower", "cpu_thermal"):
             if temps.get(key):
                 return round(temps[key][0].current, 1)
@@ -325,7 +319,6 @@ notebook.add(tab_monitor, text="Server Monitor")
 ########################################################
 
 def build_page(parent, title, subtitle):
-    """Creates the standard page skeleton: header, bottom toolbar, content area."""
 
     header = ttk.Frame(parent, padding=10)
     header.pack(fill="x")
@@ -360,7 +353,6 @@ def build_treeview(content, columns, headings, widths):
 
 
 def status_badge(parent):
-    """Plain colored-text label used to show ONLINE / OFFLINE."""
     return ttk.Label(parent, text="-")
 
 
@@ -612,7 +604,6 @@ def load_samba():
 
         path_value = m.group(1).strip() if m else ""
 
-        # keeps every other option of the share exactly as it is in the file
         opts = [
             line.rstrip()
             for line in body.splitlines()
@@ -642,7 +633,6 @@ def edit_share(edit=False):
 
     win = open_dialog("Share")
 
-    # buttons first, so they are never cut off by the form
     btns = ttk.Frame(win, padding=(20, 12))
     btns.pack(side="bottom", fill="x")
 
@@ -677,12 +667,10 @@ def edit_share(edit=False):
 
         values = (new_name, new_path)
 
-        # nothing changed: just closes, Save stays disabled
         if edit and (str(name), str(path_value)) == values:
             win.destroy()
             return
 
-        # only touches the folder when it is new or its path changed
         if not edit or str(path_value) != new_path:
 
             existed = Path(new_path).exists()
@@ -691,7 +679,6 @@ def edit_share(edit=False):
             ok2, m2 = run_sudo(["chmod", "755", new_path])
             ok3, m3 = True, ""
 
-            # only folders created now change owner (existing ones, like mount points, are left alone)
             if not existed:
                 user = getpass.getuser()
                 ok3, m3 = run_sudo(["chown", f"{user}:{user}", new_path])
@@ -755,7 +742,6 @@ def save_samba():
 
     Path("/tmp/smb.conf").write_text(txt)
 
-    # validates the syntax before touching the real file
     try:
         check = subprocess.run(
             ["testparm", "-s", "/tmp/smb.conf"],
@@ -821,7 +807,6 @@ def build_conky_tab(parent):
     ttk.Button(toolbar, text="Edit", command=lambda: edit_conky(True)).pack(side="right", padx=5)
     ttk.Button(toolbar, text="Add", command=edit_conky).pack(side="right", padx=5)
 
-    # closes and reopens Conky with the current configuration
     ttk.Button(toolbar, text="Refresh", command=refresh_conky).pack(side="left")
 
 
@@ -871,7 +856,6 @@ def edit_conky(edit=False):
 
     win = open_dialog("Conky Disk")
 
-    # buttons first, so they are never cut off by the form
     btns = ttk.Frame(win, padding=(20, 12))
     btns.pack(side="bottom", fill="x")
 
@@ -904,7 +888,6 @@ def edit_conky(edit=False):
             messagebox.showwarning("Warning", "Please fill in both fields")
             return
 
-        # nothing changed: just closes, Save stays disabled
         if edit and (str(name), str(path_value)) == (new_name, new_path):
             win.destroy()
             return
@@ -1068,14 +1051,12 @@ def stop_filebrowser():
 
 FUNNEL_PORTS = ("443", "8443", "10000")
 
-# name: (public port, public path, local port, local path)
 FUNNEL_PRESETS = {
     "FileBrowser": ("443", "/", str(FILEBROWSER_PORT), ""),
     "Monitor page": ("443", "/monitor", str(MONITOR_PORT), "/monitor"),
     "Monitor API": ("443", "/api/monitor", str(MONITOR_PORT), "/api/monitor"),
 }
 
-# tree item id -> route currently published by Funnel
 FUNNEL_ROUTES = {}
 
 
@@ -1133,7 +1114,6 @@ def build_tailscale_tab(parent):
 
 
 def funnel_routes():
-    """Routes that Funnel is publishing to the internet right now."""
 
     try:
         result = subprocess.run(
@@ -1258,7 +1238,6 @@ def edit_funnel_route(edit=False):
 
     win = open_dialog("Funnel Route", height=450)
 
-    # buttons first, so they are never cut off by the form
     btns = ttk.Frame(win, padding=(20, 12))
     btns.pack(side="bottom", fill="x")
 
@@ -1328,8 +1307,6 @@ def edit_funnel_route(edit=False):
         else:
             new_local_path = "" if new_path == "/" else new_path
 
-        # the new route goes first; the old one is only removed afterwards,
-        # so a failure never leaves the user without the original route
         ok, msg = funnel_route_on(new_port, new_path, new_local_port, new_local_path)
 
         if not ok:

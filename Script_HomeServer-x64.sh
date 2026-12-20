@@ -5,9 +5,6 @@
 #  Created by João Andrade aka Phobos
 #  Tested on: Linux Mint 22.3 XFCE x64
 #  GitHub: https://github.com/joaoandradegp-wq/LinuxMint-HomeServer
-#  Note: Run as root or with sudo. The real user is detected automatically.
-#  Usage: sudo ./Script_HomeServer-x64.sh            (full install)
-#         sudo ./Script_HomeServer-x64.sh --update   (update an existing install, keeps your data)
 # ══════════════════════════════════════════════════════════════════════════════
 
 if [ -n "$SUDO_USER" ]; then
@@ -24,7 +21,7 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 echo "=== Log iniciado: $LOG_FILE ==="
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  FUNCTIONS (shared by the full install and by --update)
+#  FUNCTIONS
 # ══════════════════════════════════════════════════════════════════════════════
 
 GREEN="\033[0;32m"
@@ -38,7 +35,6 @@ CPU_GOV=""
 if echo "$GOV_AVAILABLE" | grep -qw schedutil; then
     CPU_GOV="schedutil"
 elif echo "$GOV_AVAILABLE" | grep -qw powersave; then
-    # intel_pstate (active mode) has no schedutil; powersave is its dynamic governor
     CPU_GOV="powersave"
 fi
 
@@ -88,7 +84,6 @@ for blk in /sys/block/sd*; do
     disk="$(basename "$blk")"
     dev="/dev/$disk"
 
-    # prefers the stable /dev/disk/by-id path, since sdX names can change between boots
     for link in /dev/disk/by-id/ata-*; do
         [ -e "$link" ] || continue
         case "$link" in *-part*) continue ;; esac
@@ -120,16 +115,15 @@ command -v ufw >/dev/null 2>&1 || sudo apt install -y ufw
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 
-# SSH is only opened when an SSH server exists, so nobody gets locked out
 if command -v sshd >/dev/null 2>&1; then
     sudo ufw allow ssh
 fi
 
-sudo ufw allow samba   2>/dev/null || sudo ufw allow 445/tcp   # Samba (LAN)
-sudo ufw allow 8080/tcp                                         # FileBrowser
-sudo ufw allow 8181/tcp                                         # Server Monitor API
-sudo ufw allow 28501/udp                                        # QuakeWorld server (qwsv)
-sudo ufw allow in on tailscale0                                 # everything arriving through Tailscale
+sudo ufw allow samba   2>/dev/null || sudo ufw allow 445/tcp
+sudo ufw allow 8080/tcp
+sudo ufw allow 8181/tcp
+sudo ufw allow 28501/udp
+sudo ufw allow in on tailscale0
 
 sudo ufw --force enable
 }
@@ -142,9 +136,6 @@ get_desktop_dir() {
     mkdir -p "$DESKTOP_DIR"
 }
 
-# Downloads, compiles and creates the desktop shortcut of the Server Panel.
-# Returns 0 only when the new version was compiled; a previous working
-# version (if any) is kept when the download or the build fails.
 install_panel() {
     get_desktop_dir
 
@@ -185,7 +176,6 @@ install_panel() {
         sudo -u "$CURRENT_USER" rm -f "$PANEL_DIR/server_panel.py.new"
     fi
 
-    # the shortcut is only created when there is a compiled panel
     if [ -x "$PANEL_DIR/dist/server_panel" ]; then
 
         cat > "$DESKTOP_DIR/Server Panel.desktop" << EOF
@@ -210,8 +200,6 @@ EOF
     return "$panel_ok"
 }
 
-# The Server Monitor API (~/Monitor/api.py) is embedded in the panel file.
-# After a panel update, the installed copy is refreshed from it.
 update_monitor_api() {
     local panel_py="$USER_HOME/Server Panel/server_panel.py"
     local api_path="$USER_HOME/Monitor/api.py"
@@ -254,9 +242,7 @@ PY
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  MODE: full install or update of an existing installation
-#  sudo ./Script_HomeServer-x64.sh            full install (offers update if one is detected)
-#  sudo ./Script_HomeServer-x64.sh --update   update only, keeps your data and settings
+#  MODE: INSTALL / UPDATE
 # ══════════════════════════════════════════════════════════════════════════════
 
 MODE="install"

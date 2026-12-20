@@ -15,7 +15,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== Server Panel - Installer ==="
+echo "=== Phobos Server Panel - Installer ==="
 echo ""
 echo "Checking dependencies..."
 

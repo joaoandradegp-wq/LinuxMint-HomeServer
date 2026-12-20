@@ -6,6 +6,8 @@
 #  Tested on: Linux Mint 22.3 XFCE x64
 #  GitHub: https://github.com/joaoandradegp-wq/LinuxMint-HomeServer
 #  Note: Run as root or with sudo. The real user is detected automatically.
+#  Usage: sudo ./Script_HomeServer-x64.sh            (full install)
+#         sudo ./Script_HomeServer-x64.sh --update   (update an existing install, keeps your data)
 # ══════════════════════════════════════════════════════════════════════════════
 
 if [ -n "$SUDO_USER" ]; then
@@ -22,6 +24,371 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 echo "=== Log iniciado: $LOG_FILE ==="
 
 # ══════════════════════════════════════════════════════════════════════════════
+#  FUNCTIONS (shared by the full install and by --update)
+# ══════════════════════════════════════════════════════════════════════════════
+
+GREEN="\033[0;32m"
+RED="\033[0;31m"
+RESET="\033[0m"
+
+apply_cpu_governor() {
+GOV_AVAILABLE="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null)"
+CPU_GOV=""
+
+if echo "$GOV_AVAILABLE" | grep -qw schedutil; then
+    CPU_GOV="schedutil"
+elif echo "$GOV_AVAILABLE" | grep -qw powersave; then
+    # intel_pstate (active mode) has no schedutil; powersave is its dynamic governor
+    CPU_GOV="powersave"
+fi
+
+if [ -n "$CPU_GOV" ]; then
+    echo "CPU governor: $CPU_GOV (available: $GOV_AVAILABLE)"
+
+    sudo bash -c 'cat > /etc/systemd/system/cpu-governor.service << EOF
+[Unit]
+Description=CPU Governor
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c "for cpu in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo __GOV__ > \$cpu; done"
+
+[Install]
+WantedBy=multi-user.target
+EOF'
+
+    sudo sed -i "s/__GOV__/$CPU_GOV/" /etc/systemd/system/cpu-governor.service
+
+    sudo systemctl daemon-reload
+    sudo systemctl enable cpu-governor
+    sudo systemctl restart cpu-governor
+else
+    echo "cpufreq governors not available on this machine - skipping CPU governor service."
+fi
+}
+
+apply_hdd_scheduler() {
+sudo bash -c 'cat > /etc/udev/rules.d/60-ioschedulers.rules << EOF
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="mq-deadline"
+EOF'
+
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+}
+
+apply_hdd_spindown() {
+[ -f /etc/hdparm.conf.bak ] || sudo cp /etc/hdparm.conf /etc/hdparm.conf.bak 2>/dev/null || true
+
+HDPARM_CONF=""
+
+for blk in /sys/block/sd*; do
+    [ -e "$blk/queue/rotational" ] || continue
+    [ "$(cat "$blk/queue/rotational")" = "1" ] || continue
+
+    disk="$(basename "$blk")"
+    dev="/dev/$disk"
+
+    # prefers the stable /dev/disk/by-id path, since sdX names can change between boots
+    for link in /dev/disk/by-id/ata-*; do
+        [ -e "$link" ] || continue
+        case "$link" in *-part*) continue ;; esac
+        if [ "$(readlink -f "$link")" = "/dev/$disk" ]; then
+            dev="$link"
+            break
+        fi
+    done
+
+    HDPARM_CONF+="$dev {
+    spindown_time = 180
+    apm = 254
+}
+
+"
+    echo "HDD detected: $disk -> $dev"
+done
+
+if [ -n "$HDPARM_CONF" ]; then
+    printf '%s' "$HDPARM_CONF" | sudo tee /etc/hdparm.conf > /dev/null
+else
+    echo "No rotational disks found - /etc/hdparm.conf left unchanged."
+fi
+}
+
+apply_firewall() {
+command -v ufw >/dev/null 2>&1 || sudo apt install -y ufw
+
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+
+# SSH is only opened when an SSH server exists, so nobody gets locked out
+if command -v sshd >/dev/null 2>&1; then
+    sudo ufw allow ssh
+fi
+
+sudo ufw allow samba   2>/dev/null || sudo ufw allow 445/tcp   # Samba (LAN)
+sudo ufw allow 8080/tcp                                         # FileBrowser
+sudo ufw allow 8181/tcp                                         # Server Monitor API
+sudo ufw allow 28501/udp                                        # QuakeWorld server (qwsv)
+sudo ufw allow in on tailscale0                                 # everything arriving through Tailscale
+
+sudo ufw --force enable
+}
+
+get_desktop_dir() {
+    DESKTOP_DIR=$(sudo -u "$CURRENT_USER" xdg-user-dir DESKTOP 2>/dev/null)
+    if [ -z "$DESKTOP_DIR" ]; then
+        DESKTOP_DIR="$USER_HOME/Desktop"
+    fi
+    mkdir -p "$DESKTOP_DIR"
+}
+
+# Downloads, compiles and creates the desktop shortcut of the Server Panel.
+# Returns 0 only when the new version was compiled; a previous working
+# version (if any) is kept when the download or the build fails.
+install_panel() {
+    get_desktop_dir
+
+    PANEL_DIR="$USER_HOME/Server Panel"
+    PANEL_URL="https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServer/refs/heads/main/SERVER_PANEL/server_panel.py"
+    local panel_ok=1
+
+    sudo apt-get update -qq
+    sudo apt install -y python3-venv python3-tk
+    sudo -u "$CURRENT_USER" mkdir -p "$PANEL_DIR"
+
+    if sudo -u "$CURRENT_USER" wget -q -O "$PANEL_DIR/server_panel.py.new" "$PANEL_URL" \
+        && [ -s "$PANEL_DIR/server_panel.py.new" ]; then
+
+        sudo -u "$CURRENT_USER" mv -f "$PANEL_DIR/server_panel.py.new" "$PANEL_DIR/server_panel.py"
+
+        echo "Compiling Server Panel (this may take a minute)..."
+
+        if sudo -u "$CURRENT_USER" bash -c '
+            set -e
+            cd "$1"
+            rm -rf .build-venv build dist-new
+            python3 -m venv .build-venv
+            .build-venv/bin/pip install --quiet pyinstaller
+            .build-venv/bin/pyinstaller --onefile --windowed --noconfirm --distpath dist-new --workpath build --specpath build --name server_panel "$PWD/server_panel.py"
+            [ -x dist-new/server_panel ]
+            rm -rf dist
+            mv dist-new dist
+        ' _ "$PANEL_DIR"; then
+            panel_ok=0
+        else
+            echo "WARNING: Server Panel compilation failed (the previous version, if any, was kept)."
+        fi
+
+        sudo -u "$CURRENT_USER" rm -rf "$PANEL_DIR/.build-venv" "$PANEL_DIR/build" "$PANEL_DIR/dist-new"
+    else
+        echo "WARNING: could not download server_panel.py from $PANEL_URL"
+        sudo -u "$CURRENT_USER" rm -f "$PANEL_DIR/server_panel.py.new"
+    fi
+
+    # the shortcut is only created when there is a compiled panel
+    if [ -x "$PANEL_DIR/dist/server_panel" ]; then
+
+        cat > "$DESKTOP_DIR/Server Panel.desktop" << EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Server Panel
+Comment=Server Panel
+Exec="$PANEL_DIR/dist/server_panel"
+Icon=unity-tweak-tool
+Terminal=false
+Categories=Utility;
+EOF
+
+        chmod +x "$DESKTOP_DIR/Server Panel.desktop"
+        chown "$CURRENT_USER:$CURRENT_USER" "$DESKTOP_DIR/Server Panel.desktop"
+        [ "$panel_ok" -eq 0 ] && echo "Server Panel installed."
+    else
+        echo "Server Panel NOT installed - no desktop shortcut created."
+    fi
+
+    return "$panel_ok"
+}
+
+# The Server Monitor API (~/Monitor/api.py) is embedded in the panel file.
+# After a panel update, the installed copy is refreshed from it.
+update_monitor_api() {
+    local panel_py="$USER_HOME/Server Panel/server_panel.py"
+    local api_path="$USER_HOME/Monitor/api.py"
+    local tmp
+
+    [ -f "$panel_py" ] && [ -f "$api_path" ] || return 0
+
+    tmp="$(mktemp)"
+
+    python3 - "$panel_py" "$tmp" << 'PY'
+import ast, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+for node in ast.parse(src).body:
+    if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "MONITOR_API_PY":
+        open(sys.argv[2], "w", encoding="utf-8").write(ast.literal_eval(node.value))
+        sys.exit(0)
+sys.exit(1)
+PY
+
+    if [ $? -ne 0 ] || [ ! -s "$tmp" ]; then
+        echo "WARNING: could not read the Monitor API from the panel - ~/Monitor/api.py left unchanged."
+        rm -f "$tmp"
+        return 1
+    fi
+
+    if cmp -s "$tmp" "$api_path"; then
+        echo "Monitor API already up to date."
+    else
+        cp -a "$api_path" "${BACKUP_DIR:-$USER_HOME}/api.py.bak"
+        install -m 644 -o "$CURRENT_USER" -g "$CURRENT_USER" "$tmp" "$api_path"
+        echo "Monitor API updated (old copy saved as api.py.bak)."
+
+        if systemctl is-active --quiet monitor; then
+            sudo systemctl restart monitor
+            echo "Monitor service restarted."
+        fi
+    fi
+
+    rm -f "$tmp"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  MODE: full install or update of an existing installation
+#  sudo ./Script_HomeServer-x64.sh            full install (offers update if one is detected)
+#  sudo ./Script_HomeServer-x64.sh --update   update only, keeps your data and settings
+# ══════════════════════════════════════════════════════════════════════════════
+
+MODE="install"
+for arg in "$@"; do
+    case "$arg" in
+        --update|-u) MODE="update" ;;
+    esac
+done
+
+if [ "$MODE" = "install" ] && [ -f /etc/systemd/system/filebrowser.service ]; then
+    echo -e "${RED}An existing installation was detected on this machine.${RESET}"
+    echo -e "${GREEN}Run in UPDATE mode (keeps your data and settings)? [Y/n]: ${RESET}"
+    read -r UPDATE_ANSWER < /dev/tty
+
+    if [[ ! "$UPDATE_ANSWER" =~ ^[Nn]$ ]]; then
+        MODE="update"
+    else
+        echo -e "${RED}A full install OVERWRITES smb.conf, the FileBrowser database and .conkyrc.${RESET}"
+        echo -e "${GREEN}Type YES to continue with the full install: ${RESET}"
+        read -r CONFIRM_FULL < /dev/tty
+
+        if [ "$CONFIRM_FULL" != "YES" ]; then
+            echo "Aborted."
+            exit 1
+        fi
+    fi
+fi
+
+if [ "$MODE" = "update" ]; then
+
+    echo "=== UPDATE MODE ==="
+    echo "Kept untouched: Samba shares, FileBrowser users/database, Conky disks, Tailscale login, installed programs."
+    echo "Updated: CPU governor, disk tuning, Conky network interface, firewall (asks), Server Panel (asks)."
+
+    if [ ! -f /etc/systemd/system/filebrowser.service ]; then
+        echo -e "${RED}Warning: no previous installation was found. Update mode only refreshes the items above.${RESET}"
+    fi
+
+    # ---- backups ----
+    BACKUP_DIR="$USER_HOME/homeserver-backup-$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$BACKUP_DIR"
+
+    for f in /etc/hdparm.conf \
+             /etc/udev/rules.d/60-ioschedulers.rules \
+             /etc/systemd/system/cpu-governor.service \
+             "$USER_HOME/.conkyrc"; do
+        [ -e "$f" ] && sudo cp -a "$f" "$BACKUP_DIR/"
+    done
+
+    sudo ufw status numbered 2>&1 | tee "$BACKUP_DIR/ufw-status.txt" > /dev/null
+    sudo chown -R "$CURRENT_USER:$CURRENT_USER" "$BACKUP_DIR"
+    echo "Backup saved in: $BACKUP_DIR"
+
+    # ---- CPU governor ----
+    echo ""
+    echo "=== CPU GOVERNOR ==="
+    apply_cpu_governor
+
+    # ---- disks ----
+    echo ""
+    echo "=== DISK TUNING ==="
+    apply_hdd_scheduler
+    apply_hdd_spindown
+
+    # ---- Conky network interface ----
+    echo ""
+    echo "=== CONKY NETWORK INTERFACE ==="
+
+    if [ -f "$USER_HOME/.conkyrc" ]; then
+        CONKY_IFACE="$(grep -oP 'downspeed \K[^}\s]+' "$USER_HOME/.conkyrc" | head -1)"
+        NET_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')"
+
+        if [ -z "$CONKY_IFACE" ]; then
+            echo "No network interface found in .conkyrc - skipping."
+        elif [ -e "/sys/class/net/$CONKY_IFACE" ]; then
+            echo "Interface $CONKY_IFACE exists on this machine - nothing to change."
+        elif [ -n "$NET_IFACE" ]; then
+            sed -i "s/$CONKY_IFACE/$NET_IFACE/g" "$USER_HOME/.conkyrc"
+            chown "$CURRENT_USER:$CURRENT_USER" "$USER_HOME/.conkyrc"
+            echo "Conky interface changed: $CONKY_IFACE -> $NET_IFACE (restart Conky to apply)."
+        else
+            echo "Could not detect the active network interface - skipping."
+        fi
+    else
+        echo ".conkyrc not found - skipping."
+    fi
+
+    # ---- firewall ----
+    echo ""
+    echo "=== FIREWALL ==="
+    echo "Ports currently listening on the network (review before enabling the firewall):"
+    ss -tuln | awk 'NR==1 || ($5 !~ /^127\./ && $5 !~ /^\[?::1\]?:/)'
+    echo ""
+    echo "The installer rules deny all incoming traffic except: SSH (if installed), Samba, 8080/tcp,"
+    echo "8181/tcp, 28501/udp and everything arriving through Tailscale."
+    echo -e "${RED}Anything else listed above will stop being reachable from the network.${RESET}"
+    echo -e "${GREEN}Apply the firewall rules now? [y/N]: ${RESET}"
+    read -r FW_ANSWER < /dev/tty
+
+    if [[ "$FW_ANSWER" =~ ^[Yy]$ ]]; then
+        apply_firewall
+        sudo ufw status | head -15
+    else
+        echo "Firewall skipped."
+    fi
+
+    # ---- Server Panel ----
+    echo ""
+    echo "=== SERVER PANEL ==="
+    echo -e "${GREEN}Update the Server Panel (download and recompile)? [Y/n]: ${RESET}"
+    read -r PANEL_ANSWER < /dev/tty
+
+    if [[ ! "$PANEL_ANSWER" =~ ^[Nn]$ ]]; then
+        if install_panel; then
+            update_monitor_api
+        fi
+    else
+        echo "Server Panel skipped."
+    fi
+
+    echo ""
+    echo "═════════════════════════════════════════════"
+    echo "  UPDATE COMPLETED"
+    echo "═════════════════════════════════════════════"
+    echo "  Backup: $BACKUP_DIR"
+    echo "  Recommended: reboot (disk power settings apply at boot)."
+    echo "═════════════════════════════════════════════"
+    exit 0
+fi
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 echo "=== UPDATING SYSTEM ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -32,7 +399,7 @@ echo "=== REMOVING UNNECESSARY PACKAGES ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
 sudo apt remove -y --ignore-missing \
-    libreoffice* thunderbird hexchat \
+    'libreoffice*' thunderbird hexchat \
     transmission-gtk pidgin drawing \
     rhythmbox simple-scan cheese
 
@@ -92,21 +459,7 @@ sudo sysctl --system
 echo "=== CONFIGURING CPU GOVERNOR ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo bash -c 'cat > /etc/systemd/system/cpu-governor.service << EOF
-[Unit]
-Description=CPU Governor Schedutil
-
-[Service]
-Type=oneshot
-ExecStart=/bin/bash -c "for cpu in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo schedutil > \$cpu; done"
-
-[Install]
-WantedBy=multi-user.target
-EOF'
-
-sudo systemctl daemon-reload
-sudo systemctl enable cpu-governor
-sudo systemctl restart cpu-governor
+apply_cpu_governor
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== INSTALLING PYTHON ENVIRONMENT ==="
@@ -121,13 +474,7 @@ sudo apt install -y \
 echo "=== CONFIGURING HDD SCHEDULER ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo bash -c 'cat > /etc/udev/rules.d/60-ioschedulers.rules << EOF
-ACTION=="add|change", KERNEL=="sda", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="mq-deadline"
-ACTION=="add|change", KERNEL=="sdb", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="mq-deadline"
-EOF'
-
-sudo udevadm control --reload-rules
-sudo udevadm trigger
+apply_hdd_scheduler
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== CONFIGURING JOURNAL IN RAM ==="
@@ -183,7 +530,7 @@ chmod 755 "$USER_HOME/Server"
 echo "=== CONFIGURING SAMBA ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-cp /etc/samba/smb.conf /etc/samba/smb.conf.bak 2>/dev/null || true
+sudo cp /etc/samba/smb.conf /etc/samba/smb.conf.bak 2>/dev/null || true
 
 sudo bash -c "cat > /etc/samba/smb.conf << EOF
 [global]
@@ -243,7 +590,7 @@ sudo systemctl enable smbd
 echo "=== CONFIGURING FIREWALL ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo ufw allow samba 2>/dev/null
+apply_firewall
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== INSTALLING TAILSCALE ==="
@@ -270,7 +617,7 @@ sudo tailscale up --accept-dns=false < /dev/tty
 echo "=== REMOVING FIREFOX ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo apt purge -y firefox firefox-locale-*
+sudo apt purge -y firefox 'firefox-locale-*'
 sudo apt autoremove -y
 sudo apt autoclean
 
@@ -326,7 +673,7 @@ Type=simple
 User=$CURRENT_USER
 WorkingDirectory=$USER_HOME
 ExecStart=/usr/local/bin/filebrowser \\
-    -r /home/$CURRENT_USER/Server \\
+    -r $USER_HOME/Server \\
     -d $USER_HOME/filebrowser.db \\
     -a 0.0.0.0 \\
     -p 8080
@@ -351,17 +698,7 @@ sudo sensors-detect --auto || true
 echo "=== CONFIGURING HDD SPINDOWN AND POWER MANAGEMENT ==="
 # ══════════════════════════════════════════════════════════════════════════════
 
-sudo tee /etc/hdparm.conf > /dev/null << EOF
-/dev/sda {
-    spindown_time = 180
-    apm = 254
-}
-
-/dev/sdb {
-    spindown_time = 180
-    apm = 254
-}
-EOF
+apply_hdd_spindown
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== INSTALLING ANYDESK ==="
@@ -438,9 +775,9 @@ ${fs_used /} / ${fs_size /}
 
 ${color grey}NETWORK (LAN):${color}
 IP: ${execi 10 hostname -I | awk '{print $1}' | sed 's/^$/Offline/'}
-Down: ${downspeed enx00e04c580ace}
-Up:     ${upspeed enx00e04c580ace}
-Link Speed: ${execi 10 bash -c 's=$(cat /sys/class/net/enx00e04c580ace/speed); if [ "$s" -ge 1000 ]; then echo "$((s/1000)) Gb/s"; else echo "${s} Mb/s"; fi'}
+Down: ${downspeed __NET_IFACE__}
+Up:     ${upspeed __NET_IFACE__}
+Link Speed: ${execi 10 bash -c 's=$(cat /sys/class/net/__NET_IFACE__/speed); if [ "$s" -ge 1000 ]; then echo "$((s/1000)) Gb/s"; else echo "${s} Mb/s"; fi'}
 
 ${color grey}FILE BROWSER:${color} \
 ${if_match ${execi 10 systemctl is-active filebrowser | grep -cx active} == 1}\
@@ -456,6 +793,13 @@ ${color grey}SYSTEM:${color}
 Uptime: ${uptime_short}
 ]];
 EOF
+
+NET_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')"
+if [ -z "$NET_IFACE" ]; then
+    NET_IFACE="$(ls /sys/class/net | grep -v -E '^(lo|tailscale0|docker.*|veth.*|br-.*|virbr.*)$' | head -1)"
+fi
+sed -i "s/__NET_IFACE__/$NET_IFACE/g" "$USER_HOME/.conkyrc"
+echo "Conky network interface: $NET_IFACE"
 
 chown "$CURRENT_USER":"$CURRENT_USER" "$USER_HOME/.conkyrc"
 
@@ -477,18 +821,15 @@ EOF
 
 chown -R "$CURRENT_USER":"$CURRENT_USER" "$USER_HOME/.config"
 
-echo "=== INSTALLING DESKTOP SHORTCUTS ==="
+# ══════════════════════════════════════════════════════════════════════════════
+echo "=== DESKTOP SHORTCUTS ==="
+# ══════════════════════════════════════════════════════════════════════════════
 
 DESKTOP_DIR=$(sudo -u "$CURRENT_USER" xdg-user-dir DESKTOP 2>/dev/null)
 if [ -z "$DESKTOP_DIR" ]; then
     DESKTOP_DIR="$USER_HOME/Desktop"
 fi
-
-wget -q -O "$USER_HOME/Python_ServerPanel.py" \
-https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Python_ServerPanel.py
-
-chmod +x "$USER_HOME/Python_ServerPanel.py"
-chown "$CURRENT_USER:$CURRENT_USER" "$USER_HOME/Python_ServerPanel.py"
+mkdir -p "$DESKTOP_DIR"
 
 cat > "$DESKTOP_DIR/Server.desktop" << EOF
 [Desktop Entry]
@@ -510,24 +851,41 @@ Icon=utilities-system-monitor
 URL=$USER_HOME/.conkyrc
 EOF
 
-cat > "$DESKTOP_DIR/Server Panel.desktop" << EOF
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=Server Panel
-Comment=Server Panel
-Exec="$USER_HOME/Server Panel/dist/server_panel"
-Icon=unity-tweak-tool
-Terminal=false
-Categories=Utility;
-EOF
-
 chmod +x "$DESKTOP_DIR"/*.desktop 2>/dev/null
 chown "$CURRENT_USER:$CURRENT_USER" "$DESKTOP_DIR"/*.desktop 2>/dev/null
+
+# ══════════════════════════════════════════════════════════════════════════════
+echo "=== SERVER PANEL (OPTIONAL) ==="
+# ══════════════════════════════════════════════════════════════════════════════
+
+echo -e "${GREEN}Install the Server Panel? [Y/n]: ${RESET}"
+read -r PANEL_ANSWER < /dev/tty
+
+if [[ ! "$PANEL_ANSWER" =~ ^[Nn]$ ]]; then
+    install_panel
+else
+    echo "Server Panel skipped."
+fi
 
 echo "=== STARTING FILEBROWSER ==="
 sudo systemctl restart filebrowser
 sleep 2
+
+# ══════════════════════════════════════════════════════════════════════════════
+echo "=== TAILSCALE FUNNEL (OPTIONAL) ==="
+# ══════════════════════════════════════════════════════════════════════════════
+
+echo -e "${RED}WARNING: Funnel makes FileBrowser reachable from the whole internet.${RESET}"
+echo -e "${GREEN}Publish FileBrowser with Tailscale Funnel? [y/N]: ${RESET}"
+read -r FUNNEL_ANSWER < /dev/tty
+
+if [[ "$FUNNEL_ANSWER" =~ ^[Yy]$ ]]; then
+    timeout 60 sudo tailscale funnel --bg --https=443 http://127.0.0.1:8080 \
+        || echo "Funnel not enabled. Enable HTTPS and Funnel for this node in the Tailscale admin console."
+    sudo tailscale funnel status
+else
+    echo "Funnel skipped (can be configured later in the Tailscale tab of the Server Panel)."
+fi
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo ""
@@ -536,7 +894,7 @@ echo "===== VALIDATION ====="
 
 echo ""
 echo "--- CPU Governor ---"
-cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo "cpufreq not available"
 
 echo ""
 echo "--- Kernel Parameters ---"
@@ -559,8 +917,14 @@ journalctl --disk-usage
 
 echo ""
 echo "--- I/O Schedulers ---"
-cat /sys/block/sda/queue/scheduler 2>/dev/null || echo "sda not found"
-cat /sys/block/sdb/queue/scheduler 2>/dev/null || echo "sdb not found"
+for blk in /sys/block/sd*; do
+    [ -e "$blk/queue/scheduler" ] || continue
+    echo "$(basename "$blk"): $(cat "$blk/queue/scheduler")"
+done
+
+echo ""
+echo "--- Firewall ---"
+sudo ufw status | head -15
 
 echo ""
 echo "--- Memory ---"

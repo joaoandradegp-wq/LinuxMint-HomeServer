@@ -11,6 +11,7 @@ import os
 import getpass
 import time
 import urllib.request
+from urllib.parse import urlparse
 
 ########################################################
 # CONSTANTS
@@ -239,11 +240,13 @@ notebook.pack(fill="both", expand=True)
 tab_shares = ttk.Frame(notebook)
 tab_conky = ttk.Frame(notebook)
 tab_filebrowser = ttk.Frame(notebook)
+tab_tailscale = ttk.Frame(notebook)
 tab_monitor = ttk.Frame(notebook)
 
 notebook.add(tab_shares, text="Shares")
 notebook.add(tab_conky, text="Conky")
 notebook.add(tab_filebrowser, text="FileBrowser")
+notebook.add(tab_tailscale, text="Tailscale")
 notebook.add(tab_monitor, text="Server Monitor")
 
 ########################################################
@@ -929,8 +932,6 @@ def build_filebrowser_tab(parent):
     lbl_fb_status = status_badge(content)
     lbl_fb_status.pack(anchor="w", pady=(6, 0))
 
-    build_funnel_section(content)
-
     ttk.Button(toolbar, text="Refresh Status", command=refresh_filebrowser_status).pack(side="left")
 
     btn_fb_stop = ttk.Button(toolbar, text="Stop", command=stop_filebrowser)
@@ -938,88 +939,6 @@ def build_filebrowser_tab(parent):
 
     btn_fb_start = ttk.Button(toolbar, text="Start", command=start_filebrowser)
     btn_fb_start.pack(side="left")
-
-
-def build_funnel_section(content):
-
-    global lbl_funnel_status, en_funnel_url, btn_funnel_on, btn_funnel_off
-
-    ttk.Label(content, text="Internet Access (Tailscale Funnel)").pack(anchor="w", pady=(20, 0))
-
-    lbl_funnel_status = status_badge(content)
-    lbl_funnel_status.pack(anchor="w", pady=(6, 6))
-
-    en_funnel_url = ttk.Entry(content, state="readonly")
-    en_funnel_url.pack(fill="x")
-
-    buttons = ttk.Frame(content)
-    buttons.pack(anchor="w", pady=(10, 0))
-
-    btn_funnel_on = ttk.Button(buttons, text="Enable Funnel", command=enable_funnel)
-    btn_funnel_on.pack(side="left")
-
-    btn_funnel_off = ttk.Button(buttons, text="Disable Funnel", command=disable_funnel)
-    btn_funnel_off.pack(side="left", padx=5)
-
-
-def funnel_url():
-    """Public URL if the Funnel is on for FileBrowser's port, else empty."""
-
-    try:
-        result = subprocess.run(
-            ["tailscale", "funnel", "status", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        data = json.loads(result.stdout or "{}")
-
-        for host, public in (data.get("AllowFunnel") or {}).items():
-            handlers = data.get("Web", {}).get(host, {}).get("Handlers", {})
-
-            for handler in handlers.values():
-                if public and handler.get("Proxy", "").endswith(f":{FILEBROWSER_PORT}"):
-                    return "https://" + host.replace(":443", "")
-
-    except Exception:
-        pass
-
-    return ""
-
-
-def refresh_funnel_status():
-
-    url = funnel_url()
-
-    set_status_badge(lbl_funnel_status, bool(url))
-
-    en_funnel_url.config(state="normal")
-    en_funnel_url.delete(0, "end")
-    en_funnel_url.insert(0, url)
-    en_funnel_url.config(state="readonly")
-
-    btn_funnel_on.state(["disabled" if url else "!disabled"])
-    btn_funnel_off.state(["!disabled" if url else "disabled"])
-
-
-def set_funnel(args):
-
-    ok, msg = run_sudo(["tailscale", "funnel"] + args)
-
-    if not ok:
-        messagebox.showerror("Error", f"Failed to change Funnel:\n{msg}")
-
-    refresh_funnel_status()
-
-
-def enable_funnel():
-
-    set_funnel(["--bg", str(FILEBROWSER_PORT)])
-
-
-def disable_funnel():
-
-    set_funnel(["--https=443", "off"])
 
 
 def load_filebrowser():
@@ -1044,7 +963,6 @@ def refresh_filebrowser_status():
     active = service_is_active(FILEBROWSER_SERVICE)
 
     set_status_badge(lbl_fb_status, active)
-    refresh_funnel_status()
 
     if active:
         btn_fb_start.state(["disabled"])
@@ -1064,6 +982,331 @@ def stop_filebrowser():
 
     if stop_service(FILEBROWSER_SERVICE):
         refresh_filebrowser_status()
+
+########################################################
+# TAILSCALE TAB
+########################################################
+
+FUNNEL_PORTS = ("443", "8443", "10000")
+
+# name: (public port, public path, local port, local path)
+FUNNEL_PRESETS = {
+    "FileBrowser": ("443", "/", str(FILEBROWSER_PORT), ""),
+    "Monitor page": ("443", "/monitor", str(MONITOR_PORT), "/monitor"),
+    "Monitor API": ("443", "/api/monitor", str(MONITOR_PORT), "/api/monitor"),
+}
+
+# tree item id -> route currently published by Funnel
+FUNNEL_ROUTES = {}
+
+
+def build_tailscale_tab(parent):
+
+    global lbl_ts_service, lbl_ts_funnel, tree_funnel
+
+    content, toolbar = build_page(
+        parent,
+        "Tailscale",
+        "Publish local services to the internet with Tailscale Funnel."
+    )
+
+    status = ttk.Frame(content)
+    status.pack(fill="x", pady=(0, 12))
+
+    ttk.Label(status, text="Tailscale Service").grid(row=0, column=0, sticky="w")
+
+    lbl_ts_service = status_badge(status)
+    lbl_ts_service.grid(row=0, column=1, sticky="w", padx=(10, 30))
+
+    ttk.Label(status, text="Funnel").grid(row=0, column=2, sticky="w")
+
+    lbl_ts_funnel = status_badge(status)
+    lbl_ts_funnel.grid(row=0, column=3, sticky="w", padx=10)
+
+    ttk.Label(content, text="Published Routes").pack(anchor="w")
+
+    holder = ttk.Frame(content)
+    holder.pack(fill="both", expand=True, pady=(6, 0))
+
+    tree_funnel = build_treeview(
+        holder,
+        columns=("url", "dest"),
+        headings=("Public URL", "Destination"),
+        widths=(320, 170)
+    )
+
+    def on_double_click(event):
+
+        item = tree_funnel.identify_row(event.y)
+
+        if item:
+            tree_funnel.selection_set(item)
+            edit_funnel_route(True)
+
+    tree_funnel.bind("<Double-1>", on_double_click)
+
+    ttk.Button(toolbar, text="Refresh Status", command=refresh_tailscale_status).pack(side="left")
+    ttk.Button(toolbar, text="Disable All", command=disable_all_funnel).pack(side="left", padx=5)
+
+    ttk.Button(toolbar, text="Remove", command=remove_funnel_route).pack(side="right")
+    ttk.Button(toolbar, text="Edit", command=lambda: edit_funnel_route(True)).pack(side="right", padx=5)
+    ttk.Button(toolbar, text="Add", command=edit_funnel_route).pack(side="right")
+
+
+def funnel_routes():
+    """Routes that Funnel is publishing to the internet right now."""
+
+    try:
+        result = subprocess.run(
+            ["tailscale", "funnel", "status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+        data = json.loads(result.stdout or "{}")
+
+    except Exception:
+        return []
+
+    allowed = data.get("AllowFunnel") or {}
+    routes = []
+
+    for host_port, web in (data.get("Web") or {}).items():
+
+        if not allowed.get(host_port):
+            continue
+
+        host, _, port = host_port.rpartition(":")
+
+        if not host:
+            host, port = port, "443"
+
+        for path, handler in (web.get("Handlers") or {}).items():
+
+            dest = handler.get("Proxy") or handler.get("Path") or handler.get("Text") or ""
+
+            url = "https://" + host + ("" if port == "443" else ":" + port) + path
+
+            routes.append({
+                "host": host,
+                "port": port,
+                "path": path,
+                "dest": dest,
+                "url": url,
+            })
+
+    routes.sort(key=lambda r: (int(r["port"]), r["path"]))
+
+    return routes
+
+
+def refresh_tailscale_status():
+
+    set_status_badge(lbl_ts_service, service_is_active("tailscaled"))
+
+    routes = funnel_routes()
+
+    set_status_badge(lbl_ts_funnel, bool(routes))
+
+    tree_funnel.delete(*tree_funnel.get_children())
+    FUNNEL_ROUTES.clear()
+
+    for r in routes:
+        iid = tree_funnel.insert("", "end", values=(r["url"], r["dest"]))
+        FUNNEL_ROUTES[iid] = r
+
+
+def normalize_route_path(path):
+
+    path = path.strip()
+
+    if not path.startswith("/"):
+        path = "/" + path
+
+    if len(path) > 1:
+        path = path.rstrip("/") or "/"
+
+    return path
+
+
+def funnel_route_on(port, path, local_port, local_path):
+
+    cmd = ["tailscale", "funnel", "--bg", f"--https={port}"]
+
+    if path != "/":
+        cmd += ["--set-path=" + path]
+
+    cmd.append(f"http://127.0.0.1:{local_port}{local_path}")
+
+    return run_sudo(cmd)
+
+
+def funnel_route_off(port, path):
+
+    return run_sudo(["tailscale", "funnel", f"--https={port}", "--set-path=" + path, "off"])
+
+
+def edit_funnel_route(edit=False):
+
+    old = None
+    port_value = "443"
+    path_value = "/"
+    local_port_value = ""
+    local_path_value = ""
+
+    if edit:
+
+        sel = tree_funnel.selection()
+
+        if not sel:
+            return
+
+        old = FUNNEL_ROUTES.get(sel[0])
+
+        if not old:
+            return
+
+        dest = urlparse(old["dest"])
+
+        if not dest.port:
+            messagebox.showwarning("Warning", "This route is not a proxy to a local port and can't be edited here.")
+            return
+
+        port_value = old["port"]
+        path_value = old["path"]
+        local_port_value = str(dest.port)
+        local_path_value = dest.path
+
+    win = open_dialog("Funnel Route", height=450)
+
+    # buttons first, so they are never cut off by the form
+    btns = ttk.Frame(win, padding=(20, 12))
+    btns.pack(side="bottom", fill="x")
+
+    frame = ttk.Frame(win, padding=20)
+    frame.pack(fill="both", expand=True)
+
+    ttk.Label(frame, text="Preset").pack(anchor="w")
+
+    cb_preset = ttk.Combobox(frame, values=list(FUNNEL_PRESETS), state="readonly")
+    cb_preset.pack(fill="x", pady=(5, 10))
+
+    ttk.Label(frame, text="Public port").pack(anchor="w")
+
+    cb_port = ttk.Combobox(frame, values=FUNNEL_PORTS, state="readonly")
+    cb_port.set(port_value)
+    cb_port.pack(fill="x", pady=(5, 10))
+
+    ttk.Label(frame, text="Public path").pack(anchor="w")
+
+    e_path = ttk.Entry(frame)
+    e_path.insert(0, path_value)
+    e_path.pack(fill="x", pady=(5, 10))
+
+    ttk.Label(frame, text="Local port").pack(anchor="w")
+
+    e_local_port = ttk.Entry(frame)
+    e_local_port.insert(0, local_port_value)
+    e_local_port.pack(fill="x", pady=(5, 10))
+
+    ttk.Label(frame, text="Local path").pack(anchor="w")
+
+    e_local_path = ttk.Entry(frame)
+    e_local_path.insert(0, local_path_value)
+    e_local_path.pack(fill="x", pady=(5, 10))
+
+    ttk.Label(
+        frame,
+        text="Empty local path = same as the public path. This route will be open to the whole internet.",
+        wraplength=360
+    ).pack(anchor="w")
+
+    def on_preset(event):
+
+        p_port, p_path, p_local_port, p_local_path = FUNNEL_PRESETS[cb_preset.get()]
+
+        cb_port.set(p_port)
+
+        for entry, value in ((e_path, p_path), (e_local_port, p_local_port), (e_local_path, p_local_path)):
+            entry.delete(0, "end")
+            entry.insert(0, value)
+
+    cb_preset.bind("<<ComboboxSelected>>", on_preset)
+
+    def save():
+
+        new_port = cb_port.get().strip()
+        new_path = normalize_route_path(e_path.get())
+        new_local_port = e_local_port.get().strip()
+        raw_local_path = e_local_path.get().strip()
+
+        if not new_local_port.isdigit():
+            messagebox.showwarning("Warning", "Please enter a valid local port")
+            return
+
+        if raw_local_path:
+            new_local_path = normalize_route_path(raw_local_path)
+        else:
+            new_local_path = "" if new_path == "/" else new_path
+
+        # when the public side changed, the old route is removed first
+        if old and (old["port"], old["path"]) != (new_port, new_path):
+
+            ok, msg = funnel_route_off(old["port"], old["path"])
+
+            if not ok:
+                messagebox.showerror("Error", f"Failed to remove the old route:\n{msg}")
+                return
+
+        ok, msg = funnel_route_on(new_port, new_path, new_local_port, new_local_path)
+
+        if not ok:
+            messagebox.showerror("Error", f"Failed to publish the route:\n{msg}")
+
+        win.destroy()
+        refresh_tailscale_status()
+
+    ttk.Button(btns, text="Cancel", command=win.destroy).pack(side="right")
+    ttk.Button(btns, text="Save", command=save).pack(side="right", padx=5)
+
+    win.bind("<Return>", lambda e: save())
+    win.bind("<Escape>", lambda e: win.destroy())
+
+
+def remove_funnel_route():
+
+    sel = tree_funnel.selection()
+
+    if not sel:
+        return
+
+    route = FUNNEL_ROUTES.get(sel[0])
+
+    if not route:
+        return
+
+    if not messagebox.askyesno("Remove", f"Stop publishing\n{route['url']} ?"):
+        return
+
+    ok, msg = funnel_route_off(route["port"], route["path"])
+
+    if not ok:
+        messagebox.showerror("Error", f"Failed to remove the route:\n{msg}")
+
+    refresh_tailscale_status()
+
+
+def disable_all_funnel():
+
+    if not messagebox.askyesno("Disable All", "Remove ALL routes published by Funnel?"):
+        return
+
+    ok, msg = run_sudo(["tailscale", "funnel", "reset"])
+
+    if not ok:
+        messagebox.showerror("Error", f"Failed to reset Funnel:\n{msg}")
+
+    refresh_tailscale_status()
 
 ########################################################
 # SERVER MONITOR TAB
@@ -1396,6 +1639,9 @@ def on_tab_changed(event):
     selected = event.widget.select()
     tab_text = event.widget.tab(selected, "text")
 
+    if tab_text == "Tailscale":
+        refresh_tailscale_status()
+
     if tab_text == "Server Monitor":
         refresh_monitor_status()
         root.after(200, ensure_monitor_files)
@@ -1410,6 +1656,7 @@ notebook.bind("<<NotebookTabChanged>>", on_tab_changed)
 build_shares_tab(tab_shares)
 build_conky_tab(tab_conky)
 build_filebrowser_tab(tab_filebrowser)
+build_tailscale_tab(tab_tailscale)
 build_monitor_tab(tab_monitor)
 
 ########################################################
@@ -1421,6 +1668,7 @@ load_conky()
 load_filebrowser()
 
 refresh_filebrowser_status()
+refresh_tailscale_status()
 refresh_monitor_status()
 
 root.mainloop()

@@ -2,7 +2,7 @@
 
 <p align="center">
 Server Panel is a lightweight graphical management application designed to manage and monitor essential components of a Linux home server.
-It provides a simple Tkinter interface for managing Samba shares, Conky disk monitoring, FileBrowser, and an integrated Server Monitor API.
+It provides a simple Tkinter interface for managing Samba shares, Conky disk monitoring, FileBrowser, Tailscale Funnel and an integrated Server Monitor API.
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@ It provides a simple Tkinter interface for managing Samba shares, Conky disk mon
 
 The <b>Server Panel</b> provides a graphical interface for managing common services and configuration files on a lightweight Linux home server.
 
-The application contains five main management areas:
+The application contains five main management areas, one per tab:
 
 <ul>
 <li>📁 Samba Shares</li>
 <li>📊 Conky Disks</li>
 <li>🌐 FileBrowser</li>
+<li>⛓️ Tailscale (Funnel)</li>
 <li>📡 Server Monitor</li>
-<li>⛓️ Tailscale VPN</li>
 </ul>
 
 The graphical interface is built with <b>Python and Tkinter</b>.
@@ -106,10 +106,8 @@ The application also provides automatic installation and basic recovery of the S
 <li>Display service status</li>
 <li>Start FileBrowser</li>
 <li>Stop FileBrowser</li>
-<li>Refresh service and Funnel status</li>
+<li>Refresh service status</li>
 <li>Automatically enable or disable Start/Stop controls according to the service state</li>
-<li>Enable or disable public internet access through Tailscale Funnel</li>
-<li>Display Funnel status (ONLINE/OFFLINE) and the public HTTPS URL</li>
 </ul>
 
 <p><b>Service:</b></p>
@@ -120,50 +118,46 @@ The application also provides automatic installation and basic recovery of the S
 
 <p>Read from the FileBrowser systemd unit using its <code>-r</code> parameter.</p>
 
-<p><b>Internet access (Tailscale Funnel):</b></p>
-
-<pre><code>sudo tailscale funnel --bg 8080
-sudo tailscale funnel --https=443 off</code></pre>
-
-<p>Requires Tailscale with Funnel allowed on the tailnet. Visitors do not need Tailscale installed.</p>
-
-<p>⚠️ While Funnel is enabled, the FileBrowser login page is publicly reachable, so use a strong password.</p>
+<p>Internet access to FileBrowser is configured in the <b>Tailscale</b> tab.</p>
 
 </td>
 
 <td width="50%" valign="top">
 
-<h3>📡 Server Monitor</h3>
+<h3>⛓️ Tailscale</h3>
 
 <ul>
-<li>Install the monitoring environment automatically</li>
-<li>Create a Python virtual environment</li>
-<li>Install FastAPI, Uvicorn and psutil</li>
-<li>Create a systemd monitoring service</li>
-<li>Start, stop and restart the monitoring service</li>
-<li>Display real-time monitoring data</li>
-<li>Monitor CPU, RAM and Swap</li>
-<li>Monitor disk usage</li>
-<li>Monitor network traffic</li>
-<li>Display network link speed and IP address</li>
-<li>Monitor FileBrowser and Tailscale services</li>
-<li>Detect QuakeWorld Server status and port</li>
-<li>Display server uptime</li>
+<li>Display the Tailscale service status (<code>tailscaled</code>)</li>
+<li>Display the Funnel status (ONLINE/OFFLINE)</li>
+<li>List every route published to the internet, with its public HTTPS URL and local destination</li>
+<li>Add a new Funnel route</li>
+<li>Edit an existing route</li>
+<li>Remove a single route without affecting the others</li>
+<li>Disable all routes at once</li>
+<li>Ready-made presets: FileBrowser, Monitor page and Monitor API</li>
+<li>Choose the public port: 443, 8443 or 10000</li>
+<li>Refresh the list manually or automatically when the tab is opened</li>
+<li>Double-click a route to edit it</li>
 </ul>
 
-<p><b>API:</b></p>
+<p><b>Service:</b></p>
 
-<pre><code>http://SERVER_NAME:8181/api/monitor</code></pre>
+<pre><code>tailscaled</code></pre>
 
+<p>Requires Tailscale with Funnel allowed on the tailnet. Visitors do not need Tailscale installed. See <b>Tailscale Funnel Routes</b> below for the commands used.</p>
+
+<p>⚠️ Every published route is open to the whole internet. Use a strong password on FileBrowser and a token or password on any API.</p>
+<br>
 </td>
 
 </tr>
 
 </table>
 
----
+<p><i>Click a section below to expand it.</i></p>
 
-## 📋 Configuration Files
+<details>
+<summary><h2>📋 Configuration Files</h2></summary>
 
 The Control Panel interacts with the following main files:
 
@@ -182,6 +176,11 @@ The Control Panel interacts with the following main files:
 <tr>
 <td><b>FileBrowser</b></td>
 <td><code>/etc/systemd/system/filebrowser.service</code></td>
+</tr>
+
+<tr>
+<td><b>Tailscale Funnel</b></td>
+<td>Managed through the <code>tailscale</code> CLI (no file edited by the panel)</td>
 </tr>
 
 <tr>
@@ -206,13 +205,99 @@ The Control Panel interacts with the following main files:
 
 </table>
 
----
+</details>
 
-## 📊 Monitoring API
+<details>
+<summary><h2>📡 Server Monitor</h2></summary>
+
+The <b>Server Monitor</b> is installed and managed from its own tab.
+
+<ul>
+<li>Install the monitoring environment automatically</li>
+<li>Create a Python virtual environment</li>
+<li>Install FastAPI, Uvicorn and psutil</li>
+<li>Create a systemd monitoring service</li>
+<li>Start, stop and restart the monitoring service</li>
+<li>Display real-time monitoring data</li>
+<li>Monitor CPU, RAM and Swap</li>
+<li>Monitor disk usage</li>
+<li>Monitor network traffic</li>
+<li>Display network link speed and IP address</li>
+<li>Monitor FileBrowser and Tailscale services</li>
+<li>Detect QuakeWorld Server status and port</li>
+<li>Display server uptime</li>
+</ul>
+
+<b>API:</b>
+
+<pre><code>http://SERVER_NAME:8181/api/monitor</code></pre>
+
+</details>
+
+<details>
+<summary><h2>⛓️ Tailscale Funnel Routes</h2></summary>
+
+Funnel publishes local services on the public HTTPS address of the server. The port never appears in the public URL: it is only used in the <b>destination</b>.
+
+Example setup:
+
+<table>
+
+<tr>
+<td><b>Public URL</b></td>
+<td><b>Destination</b></td>
+</tr>
+
+<tr>
+<td><code>https://SERVER.TAILNET.ts.net/</code></td>
+<td><code>http://127.0.0.1:8080</code> (FileBrowser)</td>
+</tr>
+
+<tr>
+<td><code>https://SERVER.TAILNET.ts.net/monitor</code></td>
+<td><code>http://127.0.0.1:8181/monitor</code> (Monitor page)</td>
+</tr>
+
+<tr>
+<td><code>https://SERVER.TAILNET.ts.net/api/monitor</code></td>
+<td><code>http://127.0.0.1:8181/api/monitor</code> (Monitor API)</td>
+</tr>
+
+</table>
+
+Commands used by the panel:
+
+<pre><code># publish a route
+sudo tailscale funnel --bg --https=443 --set-path=/monitor http://127.0.0.1:8181/monitor
+
+# remove a route
+sudo tailscale funnel --https=443 --set-path=/monitor off
+
+# remove everything
+sudo tailscale funnel reset</code></pre>
+
+How routes work:
+
+<ul>
+<li>Funnel serves <b>HTTPS only</b>. Plain <code>http://</code> on port 80 is not published.</li>
+<li>The public path is replaced by the destination, and the rest of the URL is appended to it. To avoid surprises, keep the <b>local path equal to the public path</b>.</li>
+<li>Funnel always picks the <b>most specific</b> matching path, so <code>/monitor</code> and <code>/api/monitor</code> go to the API while everything else falls back to <code>/</code>.</li>
+<li>Publish only the paths you need. Publishing the whole <code>/api</code> would also capture the FileBrowser's own <code>/api/...</code> routes (login, share links), which would stop working.</li>
+<li>A page served through Funnel should call the API with a relative path (<code>/api/monitor</code>), which works both inside and outside the local network.</li>
+</ul>
+
+</details>
+
+<details>
+<summary><h2>📊 Monitoring API</h2></summary>
 
 The Server Monitor exposes a plain-text endpoint:
 
 <pre><code>http://SERVER_NAME:8181/api/monitor</code></pre>
+
+or, when the route is published in the Tailscale tab:
+
+<pre><code>https://SERVER.TAILNET.ts.net/api/monitor</code></pre>
 
 The API returns one metric per line using a simple:
 
@@ -222,9 +307,10 @@ format.
 
 The exact values depend on the hardware, network configuration and services running on the server.
 
----
+</details>
 
-## 📈 Available Metrics
+<details>
+<summary><h2>📈 Available Metrics</h2></summary>
 
 <table>
 
@@ -360,9 +446,10 @@ The exact values depend on the hardware, network configuration and services runn
 
 </table>
 
----
+</details>
 
-## <img width="32" alt="image" src="https://github.com/user-attachments/assets/051f3e0d-6c82-4089-9f54-f597b60108d3" /> QuakeWorld Monitoring
+<details>
+<summary><h2><img width="32" alt="image" src="https://github.com/user-attachments/assets/051f3e0d-6c82-4089-9f54-f597b60108d3" /> QuakeWorld Monitoring</h2></summary>
 
 The <b>Server Monitor</b> can detect the QuakeWorld Server process running on the system.
 
@@ -386,15 +473,15 @@ Example:
 <pre><code>QUAKEWORLD=ONLINE
 QUAKEWORLD_PORT=27500</code></pre>
 
-
 The Home Server Control Panel is responsible only for <b>monitoring</b> the QuakeWorld server.
 
 For server administration, configuration, start and stop controls, use the dedicated project:
   <a href="https://github.com/joaoandradegp-wq/DOS-Game_Launcher/tree/main/DEV/qw_server">QuakeWorld Server Panel</a>
 
----
+</details>
 
-## 🏗️ Architecture
+<details>
+<summary><h2>🏗️ Architecture</h2></summary>
 
 <pre><code>                         Linux Home Server
                                 │
@@ -403,11 +490,11 @@ For server administration, configuration, start and stop controls, use the dedic
                   ▼                           ▼
         Home Server Control Panel       QuakeWorld Server
                   │                           │
-        ┌─────────┼──────────┐                │
-        │         │          │                │
-      Samba     Conky    FileBrowser          │
-        │         │          │                │
-        └─────────┴──────────┘                │
+   ┌────────┬─────┴────┬───────────┐          │
+   │        │          │           │          │
+ Samba    Conky   FileBrowser  Tailscale      │
+   │        │          │           │          │
+   └────────┴─────┬────┴───────────┘          │
                   │                           │
                   ▼                           │
             Server Monitor ◄──────────────────┘
@@ -419,13 +506,23 @@ For server administration, configuration, start and stop controls, use the dedic
                   │
                   └── /api/monitor
                          │
-                       :8181</code></pre>
+                       :8181
+
+   Internet ──► Tailscale Funnel (HTTPS :443)
+                  │
+                  ├── /             ──► FileBrowser  :8080
+                  ├── /monitor      ──► Monitor      :8181
+                  └── /api/monitor  ──► Monitor API  :8181</code></pre>
 
 The graphical Control Panel manages the local server configuration and services.
 
 The <b>Server Monitor</b> runs independently as a <code>systemd</code> service and provides system information through FastAPI.
 
+<b>Tailscale Funnel</b> is managed from the Tailscale tab and exposes the selected local services to the internet.
+
 The <b>QuakeWorld Server</b> is monitored by the API but is not administered by this application.
+
+</details>
 
 ---
 
@@ -475,7 +572,7 @@ The <b>QuakeWorld Server</b> is monitored by the API but is not administered by 
 
 <tr>
 <td><b>Remote Access</b></td>
-<td>Tailscale</td>
+<td>Tailscale (VPN and Funnel)</td>
 </tr>
 
 <tr>

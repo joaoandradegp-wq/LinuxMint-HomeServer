@@ -128,6 +128,25 @@ sudo ufw allow in on tailscale0
 sudo ufw --force enable
 }
 
+disable_mintreport() {
+    local src="/etc/xdg/autostart/mintreport.desktop"
+    local dest_dir="$USER_HOME/.config/autostart"
+    local dest="$dest_dir/mintreport.desktop"
+
+    if [ ! -f "$src" ]; then
+        echo "mintreport autostart entry not found - skipping."
+        return 0
+    fi
+
+    sudo -u "$CURRENT_USER" mkdir -p "$dest_dir"
+    sudo -u "$CURRENT_USER" cp -f "$src" "$dest"
+    sudo -u "$CURRENT_USER" sed -i '/^Hidden=/d' "$dest"
+    sudo -u "$CURRENT_USER" bash -c 'printf "\nHidden=true\n" >> "$1"' _ "$dest"
+
+    pkill -u "$CURRENT_USER" -x mintreport-tray 2>/dev/null || true
+    echo "mintreport-tray disabled for $CURRENT_USER."
+}
+
 get_desktop_dir() {
     DESKTOP_DIR=$(sudo -u "$CURRENT_USER" xdg-user-dir DESKTOP 2>/dev/null)
     if [ -z "$DESKTOP_DIR" ]; then
@@ -275,7 +294,7 @@ if [ "$MODE" = "update" ]; then
 
     echo "=== UPDATE MODE ==="
     echo "Kept untouched: Samba shares, FileBrowser users/database, Conky disks, Tailscale login, installed programs."
-    echo "Updated: CPU governor, disk tuning, Conky network interface, firewall (asks), Server Panel (asks)."
+    echo "Updated: CPU governor, disk tuning, Mint report tray, Conky network interface, firewall (asks), Server Panel (asks)."
 
     if [ ! -f /etc/systemd/system/filebrowser.service ]; then
         echo -e "${RED}Warning: no previous installation was found. Update mode only refreshes the items above.${RESET}"
@@ -306,6 +325,11 @@ if [ "$MODE" = "update" ]; then
     echo "=== DISK TUNING ==="
     apply_hdd_scheduler
     apply_hdd_spindown
+
+    # ---- Mint report tray ----
+    echo ""
+    echo "=== MINT REPORT TRAY ==="
+    disable_mintreport
 
     # ---- Conky network interface ----
     echo ""
@@ -404,6 +428,12 @@ sudo systemctl stop    ModemManager.service    2>/dev/null
 
 sudo systemctl disable speech-dispatcher.service 2>/dev/null
 sudo systemctl stop    speech-dispatcher.service 2>/dev/null
+
+# ══════════════════════════════════════════════════════════════════════════════
+echo "=== DISABLING MINT REPORT TRAY ==="
+# ══════════════════════════════════════════════════════════════════════════════
+
+disable_mintreport
 
 # ══════════════════════════════════════════════════════════════════════════════
 echo "=== DISABLING TRACKER (if present) ==="

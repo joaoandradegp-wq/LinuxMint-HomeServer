@@ -280,9 +280,24 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServ
 
 ## 📌 Access Points
 
-<pre><code>Samba (LAN)         smb://SERVER_IP/server
+<h3>🏠 Internal Network (LAN)</h3>
+
+<pre><code>Samba               smb://SERVER_IP/server
 FileBrowser         http://SERVER_IP:8080
+Server Monitor      http://SERVER_NAME:8181/monitor
 Server Monitor API  http://SERVER_NAME:8181/api/monitor</code></pre>
+
+<h3>🔒 Tailscale (VPN)</h3>
+
+<pre><code>Samba               smb://TAILSCALE_IP/server
+FileBrowser         http://TAILSCALE_IP:8080
+Server Monitor      http://TAILSCALE_IP:8181/monitor
+Server Monitor API  http://TAILSCALE_IP:8181/api/monitor</code></pre>
+
+<h3>🌐 Tailscale Funnel (Public)</h3>
+
+<pre><code>Server Monitor      https://SERVER_NAME.TAILNET_NAME.ts.net/monitor
+Server Monitor API  https://SERVER_NAME.TAILNET_NAME.ts.net/api/monitor</code></pre>
 
 ---
 

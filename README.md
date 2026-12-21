@@ -22,7 +22,7 @@ It focuses on minimal resource usage while providing file sharing, secure remote
 #### 🟢 Linux Mint Home Server (64-bit)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServer/refs/heads/main/Script_HomeServer-x64.sh | sudo bash
 ```
 
 > If an existing installation is detected, the script offers **update mode** automatically.
@@ -33,7 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 The main script offers to install the **Server Panel** during setup. It can also be installed on its own:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/SERVER_PANEL/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServer/refs/heads/main/SERVER_PANEL/install.sh | bash
 ```
 
 > **Recommended:** manage Samba shares, Conky disks, FileBrowser, Tailscale Funnel and the Server Monitor API through a graphical interface.
@@ -42,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 
 | Version | Architecture | Release | Download |
 |----------|-------------|---------|----------|
-| Linux Mint 22.3 XFCE | **64-bit (x64)** | **v2.4** | <a href="https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServer/refs/heads/main/Script_HomeServer-x64.sh"><b>Click here</b></a> |
+| Linux Mint 22.3 XFCE | **64-bit (x64)** | **v2.4** | <a href="https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServer/refs/heads/main/Script_HomeServer-x64.sh"><b>Click here</b></a> |
 | Server Panel + Server Monitor API | **Python 3** | **v1.5** | <a href="https://github.com/joaoandradegp-wq/LinuxMint-HomeServer/tree/main/SERVER_PANEL"><b>Click here</b></a> |
 
 ---
@@ -129,6 +129,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <ul>
 <li>Removes unnecessary packages (LibreOffice, Thunderbird, Firefox and others)</li>
 <li>Disables unused services (Bluetooth, CUPS, Avahi, ModemManager, Speech Dispatcher)</li>
+<li>Mint Report tray disabled to avoid constant CPU use</li>
 <li>Tracker indexing and desktop animations disabled</li>
 <li>Kernel memory tuning and ZRAM</li>
 <li>Journal kept in RAM (50 MB limit) to reduce disk writes</li>
@@ -215,7 +216,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint_HomeServ
 <ul>
 <li>Run with <code>--update</code> (or <code>-u</code>)</li>
 <li>Keeps Samba shares, FileBrowser users, Conky disks, Tailscale login and installed programs</li>
-<li>Refreshes CPU governor, disk tuning and Conky network interface</li>
+<li>Refreshes CPU governor, disk tuning, Mint Report tray and Conky network interface</li>
 <li>Optionally applies the firewall and recompiles the Server Panel</li>
 <li>Backs up changed configs to <code>~/homeserver-backup-DATE_TIME</code></li>
 </ul>

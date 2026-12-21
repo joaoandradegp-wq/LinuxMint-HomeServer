@@ -177,7 +177,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServ
 
 <td width="50%" valign="top">
 
-<h3>📡 Server Monitor API <sup>NEW</sup></h3>
+<h3>📡 Server Monitor API</h3>
 
 <ul>
 <li>Integrated FastAPI monitoring server</li>

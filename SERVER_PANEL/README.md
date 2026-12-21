@@ -42,7 +42,7 @@ The integrated monitoring service uses <b>FastAPI, Uvicorn and psutil</b>, runni
 <p><b>Configuration:</b> <code>/etc/samba/smb.conf</code></p>
 
 <p><b>Service:</b> <code>smbd</code></p>
-
+<br>
 </td>
 
 <td width="50%" valign="top">
@@ -94,7 +94,7 @@ The integrated monitoring service uses <b>FastAPI, Uvicorn and psutil</b>, runni
 <p>Requires Tailscale with Funnel allowed on the tailnet. Visitors do not need Tailscale installed.</p>
 
 <p>⚠️ Every published route is open to the whole internet. Use a strong password on FileBrowser and a token or password on any API.</p>
-
+<br>
 </td>
 
 </tr>

@@ -260,64 +260,19 @@ How routes work:
 
 ## 🛠️ Technologies
 
-<table>
-
-<tr>
-<td><b>Language</b></td>
-<td>Python 3</td>
-</tr>
-
-<tr>
-<td><b>GUI</b></td>
-<td>Tkinter / ttk</td>
-</tr>
-
-<tr>
-<td><b>API Framework</b></td>
-<td>FastAPI</td>
-</tr>
-
-<tr>
-<td><b>API Server</b></td>
-<td>Uvicorn</td>
-</tr>
-
-<tr>
-<td><b>System Monitoring</b></td>
-<td>psutil</td>
-</tr>
-
-<tr>
-<td><b>File Sharing</b></td>
-<td>Samba</td>
-</tr>
-
-<tr>
-<td><b>Disk Monitoring</b></td>
-<td>Conky</td>
-</tr>
-
-<tr>
-<td><b>File Management</b></td>
-<td>FileBrowser</td>
-</tr>
-
-<tr>
-<td><b>Remote Access</b></td>
-<td>Tailscale (VPN and Funnel)</td>
-</tr>
-
-<tr>
-<td><b>Game Server</b></td>
-<td>QuakeWorld Server</td>
-</tr>
-
-<tr>
-<td><b>Service Management</b></td>
-<td>systemd</td>
-</tr>
-
-</table>
+<ul>
+  <li>Python 3</li>
+  <li>Tkinter / ttk</li>
+  <li>FastAPI</li>
+  <li>Uvicorn</li>
+  <li>psutil</li>
+  <li>Samba</li>
+  <li>Conky</li>
+  <li>FileBrowser</li>
+  <li>Tailscale (VPN and Funnel)</li>
+  <li>QuakeWorld Server</li>
+  <li>systemd</li>
+</ul>
 
 ---
 

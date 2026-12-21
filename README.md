@@ -231,7 +231,7 @@ curl -fsSL https://raw.githubusercontent.com/joaoandradegp-wq/LinuxMint-HomeServ
 
 <td width="50%" valign="top">
 
-<h3>🖥️ Server Panel <sup>NEW</sup></h3>
+<h3>🖥️ Server Panel</h3>
 
 <ul>
 <li>Tkinter application offered during install, compiled into a single executable</li>
